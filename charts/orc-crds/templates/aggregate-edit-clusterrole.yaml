@@ -45,6 +45,7 @@ rules:
   - trunks
   - users
   - volumes
+  - volumesnapshots
   - volumetypes
   verbs:
   - create
