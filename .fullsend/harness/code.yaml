@@ -1,0 +1,14 @@
+---
+# Thin overlay on the upstream code agent harness. It adds network access for
+# ORC's build tooling (see profiles/orc-tooling.yaml). Everything else (scripts,
+# policy, providers, skills, host_files) is inherited from the base.
+#
+# Re-pin with: fullsend agent update code
+base: https://raw.githubusercontent.com/fullsend-ai/agents/87a43fcb849546b267a619434ca19dedde8df476/harness/code.yaml#sha256=8973a15fe53798c632d86c6d2e595a476bfb7cd2f9392961b63533e30d4f1e15
+
+providers:
+  - providers/orc-tooling.yaml
+
+openshell:
+  profiles:
+    - profiles/orc-tooling.yaml

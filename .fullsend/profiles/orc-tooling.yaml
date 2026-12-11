@@ -1,0 +1,56 @@
+---
+# Network access needed by ORC's own build tooling inside the code agent
+# sandbox:
+#
+# - `make lint` runs `golangci-lint custom`, which `git clone`s the
+#   golangci-lint source from github.com. Git smart HTTP needs
+#   `POST .../git-upload-pack` even to read, which the read-only github-code
+#   profile does not allow.
+# - `make test` runs `setup-envtest`, which fetches the release index from
+#   raw.githubusercontent.com and the envtest tarball from a github.com
+#   release download (redirected to release-assets.githubusercontent.com).
+#
+# Access is limited to those specific paths. In particular, no
+# `git-receive-pack` (push) is allowed.
+id: orc-tooling
+display_name: ORC build tooling
+description: golangci-lint source clone (make lint) and envtest assets (make test)
+category: data
+endpoints:
+  - host: github.com
+    port: 443
+    path: /golangci/golangci-lint.git/**
+    protocol: rest
+    enforcement: enforce
+    rules:
+      - allow:
+          method: GET
+          path: /golangci/golangci-lint.git/info/refs
+      - allow:
+          method: POST
+          path: /golangci/golangci-lint.git/git-upload-pack
+  - host: github.com
+    port: 443
+    path: /kubernetes-sigs/controller-tools/releases/download/**
+    protocol: rest
+    access: read-only
+    enforcement: enforce
+  - host: raw.githubusercontent.com
+    port: 443
+    path: /kubernetes-sigs/controller-tools/**
+    protocol: rest
+    access: read-only
+    enforcement: enforce
+  - host: release-assets.githubusercontent.com
+    port: 443
+    protocol: rest
+    access: read-only
+    enforcement: enforce
+# OpenShell matches the connecting process or any ancestor, so git started by
+# golangci-lint, and git-remote-https started by git, are covered.
+binaries:
+  - "**/golangci-lint"
+  - "**/golangci-kube-api-linter"
+  - "**/git"
+  - "**/git-remote-https"
+  - "**/setup-envtest"
