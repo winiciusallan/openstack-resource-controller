@@ -17096,26 +17096,26 @@ func schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotFilter(r
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeSnapshotFilter defines an existing resource by its properties",
+				Description: "VolumeSnapshotFilter defines an existing resource by its properties.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Description: "name of the existing resource",
+							Description: "name of the existing snapshot.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"description": {
 						SchemaProps: spec.SchemaProps{
-							Description: "description of the existing resource",
+							Description: "description of the existing snapshot.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"volumeRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "volumeRef is a reference to the ORC Volume which this resource is associated with.",
+							Description: "volumeRef references the ORC Volume from which the snapshot was created.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -17214,29 +17214,60 @@ func schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotResource
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Description: "name will be the name of the created resource. If not specified, the name of the ORC object will be used.",
+							Description: "name will be the name of the snapshot. If not specified, the ORC object's name is used.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"description": {
 						SchemaProps: spec.SchemaProps{
-							Description: "description is a human-readable description for the resource.",
+							Description: "description is a human-readable description of the snapshot.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"volumeRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "volumeRef is a reference to the ORC Volume which this resource is associated with.",
+							Description: "volumeRef references the ORC Volume from which to create the snapshot.",
 							Type:        []string{"string"},
 							Format:      "",
+						},
+					},
+					"force": {
+						SchemaProps: spec.SchemaProps{
+							Description: "force permits creating a snapshot of an in-use volume. Defaults to false. Such snapshots are crash-consistent, not necessarily application-consistent.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"metadata": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-map-keys": []interface{}{
+									"name",
+								},
+								"x-kubernetes-list-type": "map",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Description: "metadata contains key and value pairs associated with the snapshot.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeMetadata"),
+									},
+								},
+							},
 						},
 					},
 				},
 				Required: []string{"volumeRef"},
 			},
 		},
+		Dependencies: []string{
+			"github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeMetadata"},
 	}
 }
 
@@ -17249,21 +17280,73 @@ func schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotResource
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Description: "name is a Human-readable name for the resource. Might not be unique.",
+							Description: "name is the snapshot's human-readable name.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"description": {
 						SchemaProps: spec.SchemaProps{
-							Description: "description is a human-readable description for the resource.",
+							Description: "description is the snapshot's human-readable description.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"volumeID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "volumeID is the ID of the Volume to which the resource is associated.",
+							Description: "volumeID is the ID of the source volume.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"status": {
+						SchemaProps: spec.SchemaProps{
+							Description: "status is the current OpenStack snapshot status.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"size": {
+						SchemaProps: spec.SchemaProps{
+							Description: "size is the snapshot size in GiB.",
+							Type:        []string{"integer"},
+							Format:      "int32",
+						},
+					},
+					"createdAt": {
+						SchemaProps: spec.SchemaProps{
+							Description: "createdAt is the time the snapshot was created.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"updatedAt": {
+						SchemaProps: spec.SchemaProps{
+							Description: "updatedAt is the time the snapshot was last updated.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"metadata": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-type": "atomic",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Description: "metadata contains the snapshot's key and value pairs.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeMetadataStatus"),
+									},
+								},
+							},
+						},
+					},
+					"projectID": {
+						SchemaProps: spec.SchemaProps{
+							Description: "projectID identifies the project owning the snapshot, when exposed by OpenStack.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -17271,6 +17354,8 @@ func schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotResource
 				},
 			},
 		},
+		Dependencies: []string{
+			"github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeMetadataStatus", "k8s.io/apimachinery/pkg/apis/meta/v1.Time"},
 	}
 }
 

@@ -5,7 +5,7 @@ Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
 You may obtain a copy of the License at
 
-	http://www.apache.org/licenses/LICENSE-2.0
+    http://www.apache.org/licenses/LICENSE-2.0
 
 Unless required by applicable law or agreed to in writing, software
 distributed under the License is distributed on an "AS IS" BASIS,
@@ -18,6 +18,7 @@ package apivalidations
 
 import (
 	"context"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -35,37 +36,25 @@ const (
 
 func volumesnapshotStub(namespace *corev1.Namespace) *orcv1alpha1.VolumeSnapshot {
 	obj := &orcv1alpha1.VolumeSnapshot{}
-	obj.Name = volumesnapshotName
-	obj.Namespace = namespace.Name
+	obj.Name, obj.Namespace = volumesnapshotName, namespace.Name
 	return obj
 }
-
 func testVolumeSnapshotResource() *applyconfigv1alpha1.VolumeSnapshotResourceSpecApplyConfiguration {
-	return applyconfigv1alpha1.VolumeSnapshotResourceSpec().
-		WithVolumeRef("volume")
+	return applyconfigv1alpha1.VolumeSnapshotResourceSpec().WithVolumeRef("volume")
 }
-
 func baseVolumeSnapshotPatch(obj client.Object) *applyconfigv1alpha1.VolumeSnapshotApplyConfiguration {
-	return applyconfigv1alpha1.VolumeSnapshot(obj.GetName(), obj.GetNamespace()).
-		WithSpec(applyconfigv1alpha1.VolumeSnapshotSpec().
-			WithCloudCredentialsRef(testCredentials()))
+	return applyconfigv1alpha1.VolumeSnapshot(obj.GetName(), obj.GetNamespace()).WithSpec(applyconfigv1alpha1.VolumeSnapshotSpec().WithCloudCredentialsRef(testCredentials()))
 }
-
 func testVolumeSnapshotImport() *applyconfigv1alpha1.VolumeSnapshotImportApplyConfiguration {
 	return applyconfigv1alpha1.VolumeSnapshotImport().WithID(volumesnapshotID)
 }
 
 var _ = Describe("ORC VolumeSnapshot API validations", func() {
 	var namespace *corev1.Namespace
-	BeforeEach(func() {
-		namespace = createNamespace()
-	})
-
+	BeforeEach(func() { namespace = createNamespace() })
 	runManagementPolicyTests(func() *corev1.Namespace { return namespace }, managementPolicyTestArgs[*applyconfigv1alpha1.VolumeSnapshotApplyConfiguration]{
 		createObject: func(ns *corev1.Namespace) client.Object { return volumesnapshotStub(ns) },
-		basePatch: func(obj client.Object) *applyconfigv1alpha1.VolumeSnapshotApplyConfiguration {
-			return baseVolumeSnapshotPatch(obj)
-		},
+		basePatch:    baseVolumeSnapshotPatch,
 		applyResource: func(p *applyconfigv1alpha1.VolumeSnapshotApplyConfiguration) {
 			p.Spec.WithResource(testVolumeSnapshotResource())
 		},
@@ -97,32 +86,59 @@ var _ = Describe("ORC VolumeSnapshot API validations", func() {
 			return obj.(*orcv1alpha1.VolumeSnapshot).Spec.ManagedOptions.OnDelete
 		},
 	})
-
-	It("should reject a volumesnapshot without required fields", func(ctx context.Context) {
+	It("requires volumeRef", func(ctx context.Context) {
 		obj := volumesnapshotStub(namespace)
 		patch := baseVolumeSnapshotPatch(obj)
 		patch.Spec.WithResource(applyconfigv1alpha1.VolumeSnapshotResourceSpec())
 		Expect(applyObj(ctx, obj, patch)).NotTo(Succeed())
 	})
-
-	It("should have immutable volumeRef", func(ctx context.Context) {
+	It("accepts all creation fields", func(ctx context.Context) {
 		obj := volumesnapshotStub(namespace)
 		patch := baseVolumeSnapshotPatch(obj)
-		patch.Spec.WithResource(testVolumeSnapshotResource().
-			WithVolumeRef("volume-a"))
+		patch.Spec.WithResource(testVolumeSnapshotResource().WithName("snapshot").WithDescription("description").WithForce(true).WithMetadata(applyconfigv1alpha1.VolumeMetadata().WithName("key").WithValue("value")))
 		Expect(applyObj(ctx, obj, patch)).To(Succeed())
-
-		patch.Spec.WithResource(testVolumeSnapshotResource().
-			WithVolumeRef("volume-b"))
-		Expect(applyObj(ctx, obj, patch)).To(MatchError(ContainSubstring("volumeRef is immutable")))
 	})
-
-	// TODO(scaffolding): Add more resource-specific validation tests.
-	// Some common things to test:
-	// - Immutability of fields with `self == oldSelf` validation
-	// - Enum validation (valid and invalid values)
-	// - Numeric range validation (min/max bounds)
-	// - Tag uniqueness (if the resource has tags with listType=set)
-	// - Format validation (CIDR, UUID, etc.)
-	// - Cross-field validation rules
+	DescribeTable("keeps every resource field immutable", func(ctx context.Context, mutate func(*applyconfigv1alpha1.VolumeSnapshotResourceSpecApplyConfiguration)) {
+		obj := volumesnapshotStub(namespace)
+		patch := baseVolumeSnapshotPatch(obj)
+		original := testVolumeSnapshotResource().WithName("original").WithDescription("description").WithForce(false).WithMetadata(applyconfigv1alpha1.VolumeMetadata().WithName("key").WithValue("value"))
+		patch.Spec.WithResource(original)
+		Expect(applyObj(ctx, obj, patch)).To(Succeed())
+		mutate(original)
+		Expect(applyObj(ctx, obj, patch)).To(MatchError(ContainSubstring("immutable")))
+	},
+		Entry("name", func(r *applyconfigv1alpha1.VolumeSnapshotResourceSpecApplyConfiguration) { r.WithName("changed") }),
+		Entry("description", func(r *applyconfigv1alpha1.VolumeSnapshotResourceSpecApplyConfiguration) {
+			r.WithDescription("changed")
+		}),
+		Entry("volumeRef", func(r *applyconfigv1alpha1.VolumeSnapshotResourceSpecApplyConfiguration) { r.WithVolumeRef("other") }),
+		Entry("force", func(r *applyconfigv1alpha1.VolumeSnapshotResourceSpecApplyConfiguration) { r.WithForce(true) }),
+		Entry("metadata", func(r *applyconfigv1alpha1.VolumeSnapshotResourceSpecApplyConfiguration) {
+			r.Metadata[0].WithValue("changed")
+		}),
+		Entry("removing optional fields", func(r *applyconfigv1alpha1.VolumeSnapshotResourceSpecApplyConfiguration) {
+			r.Name = nil
+			r.Description = nil
+			r.Force = nil
+			r.Metadata = nil
+		}),
+	)
+	DescribeTable("rejects invalid volume references", func(ctx context.Context, ref string) {
+		obj := volumesnapshotStub(namespace)
+		patch := baseVolumeSnapshotPatch(obj)
+		patch.Spec.WithResource(testVolumeSnapshotResource().WithVolumeRef(orcv1alpha1.KubernetesNameRef(ref)))
+		Expect(applyObj(ctx, obj, patch)).NotTo(Succeed())
+	}, Entry("empty", ""), Entry("too long", strings.Repeat("a", 254)))
+	DescribeTable("accepts independent import filters", func(ctx context.Context, filter *applyconfigv1alpha1.VolumeSnapshotFilterApplyConfiguration) {
+		obj := volumesnapshotStub(namespace)
+		patch := baseVolumeSnapshotPatch(obj)
+		patch.Spec.WithManagementPolicy(orcv1alpha1.ManagementPolicyUnmanaged).WithImport(applyconfigv1alpha1.VolumeSnapshotImport().WithFilter(filter))
+		Expect(applyObj(ctx, obj, patch)).To(Succeed())
+	}, Entry("name", applyconfigv1alpha1.VolumeSnapshotFilter().WithName("snapshot")), Entry("description", applyconfigv1alpha1.VolumeSnapshotFilter().WithDescription("description")), Entry("volume", applyconfigv1alpha1.VolumeSnapshotFilter().WithVolumeRef("volume")))
+	It("rejects duplicate metadata names", func(ctx context.Context) {
+		obj := volumesnapshotStub(namespace)
+		patch := baseVolumeSnapshotPatch(obj)
+		patch.Spec.WithResource(testVolumeSnapshotResource().WithMetadata(applyconfigv1alpha1.VolumeMetadata().WithName("duplicate").WithValue("one"), applyconfigv1alpha1.VolumeMetadata().WithName("duplicate").WithValue("two")))
+		Expect(applyObj(ctx, obj, patch)).NotTo(Succeed())
+	})
 })

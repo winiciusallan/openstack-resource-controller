@@ -30,26 +30,22 @@ import (
 	orcv1alpha1 "github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/generic/interfaces"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/generic/progress"
-	"github.com/k-orc/openstack-resource-controller/v3/internal/logging"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/osclients"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/util/dependency"
 	orcerrors "github.com/k-orc/openstack-resource-controller/v3/internal/util/errors"
 )
 
-// OpenStack resource types
 type (
-	osResourceT = snapshots.Snapshot
-
-	createResourceActuator    = interfaces.CreateResourceActuator[orcObjectPT, orcObjectT, filterT, osResourceT]
-	deleteResourceActuator    = interfaces.DeleteResourceActuator[orcObjectPT, orcObjectT, osResourceT]
-	reconcileResourceActuator = interfaces.ReconcileResourceActuator[orcObjectPT, osResourceT]
-	resourceReconciler        = interfaces.ResourceReconciler[orcObjectPT, osResourceT]
-	helperFactory             = interfaces.ResourceHelperFactory[orcObjectPT, orcObjectT, resourceSpecT, filterT, osResourceT]
+	osResourceT            = snapshots.Snapshot
+	createResourceActuator = interfaces.CreateResourceActuator[orcObjectPT, orcObjectT, filterT, osResourceT]
+	deleteResourceActuator = interfaces.DeleteResourceActuator[orcObjectPT, orcObjectT, osResourceT]
+	helperFactory          = interfaces.ResourceHelperFactory[orcObjectPT, orcObjectT, resourceSpecT, filterT, osResourceT]
 )
-// The frequency to poll when waiting for the resource to become available
-const volumesnapshotAvailablePollingPeriod = 15 * time.Second
-// The frequency to poll when waiting for the resource to be deleted
-const volumesnapshotDeletingPollingPeriod = 15 * time.Second
+
+const (
+	volumesnapshotAvailablePollingPeriod = 15 * time.Second
+	volumesnapshotDeletingPollingPeriod  = 15 * time.Second
+)
 
 type volumesnapshotActuator struct {
 	osClient  osclients.VolumeSnapshotClient
@@ -58,7 +54,6 @@ type volumesnapshotActuator struct {
 
 var _ createResourceActuator = volumesnapshotActuator{}
 var _ deleteResourceActuator = volumesnapshotActuator{}
-var _ reconcileResourceActuator = volumesnapshotActuator{}
 
 func (volumesnapshotActuator) GetResourceID(osResource *osResourceT) string {
 	return osResource.ID
@@ -66,93 +61,88 @@ func (volumesnapshotActuator) GetResourceID(osResource *osResourceT) string {
 
 func (actuator volumesnapshotActuator) GetOSResourceByID(ctx context.Context, id string) (*osResourceT, progress.ReconcileStatus) {
 	resource, err := actuator.osClient.GetVolumeSnapshot(ctx, id)
-	if err != nil {
-		return nil, progress.WrapError(err)
-	}
-	return resource, nil
+	return resource, progress.WrapError(err)
 }
 
-func (actuator volumesnapshotActuator) ListOSResourcesForAdoption(ctx context.Context, orcObject orcObjectPT) (iter.Seq2[*osResourceT, error], bool) {
-	resourceSpec := orcObject.Spec.Resource
-	if resourceSpec == nil {
+func (actuator volumesnapshotActuator) ListOSResourcesForAdoption(ctx context.Context, obj orcObjectPT) (iter.Seq2[*osResourceT, error], bool) {
+	resource := obj.Spec.Resource
+	if resource == nil {
 		return nil, false
 	}
 
-	// TODO(scaffolding) If you need to filter resources on fields that the List() function
-	// of gophercloud does not support, it's possible to perform client-side filtering.
-	// Check osclients.ResourceFilter
-
-	var rs progress.ReconcileStatus
-
-	volume, rs1 := dependency.FetchDependency[*orcv1alpha1.Volume](
-		ctx, actuator.k8sClient, orcObject.Namespace, &resourceSpec.VolumeRef, "Volume",
-		orcv1alpha1.IsAvailable,
+	// Adoption must not add deletion guards to the source volume.
+	volume, rs := dependency.FetchDependency[*orcv1alpha1.Volume](
+		ctx, actuator.k8sClient, obj.Namespace, &resource.VolumeRef, "Volume", orcv1alpha1.IsAvailable,
 	)
-	rs = rs.WithReconcileStatus(rs1)
-
 	if needsReschedule, _ := rs.NeedsReschedule(); needsReschedule {
 		return nil, false
 	}
 
-	listOpts := snapshots.ListOpts{
-		Name:        getResourceName(orcObject),
-		Description: ptr.Deref(resourceSpec.Description, ""),
-		VolumeID:  ptr.Deref(volume.Status.ID, ""),
-		// TODO(scaffolding): Add more adoption filters
+	var filters []osclients.ResourceFilter[osResourceT]
+	if resource.Description != nil {
+		filters = append(filters, func(snapshot *osResourceT) bool {
+			return snapshot.Description == *resource.Description
+		})
 	}
-
-	return actuator.osClient.ListVolumeSnapshots(ctx, listOpts), true
+	// Metadata cannot be filtered server-side. Match requested entries while
+	// allowing metadata added by OpenStack or other integrations.
+	if len(resource.Metadata) > 0 {
+		filters = append(filters, func(snapshot *osResourceT) bool {
+			for _, metadata := range resource.Metadata {
+				if value, ok := snapshot.Metadata[metadata.Name]; !ok || value != metadata.Value {
+					return false
+				}
+			}
+			return true
+		})
+	}
+	listOpts := snapshots.ListOpts{
+		Name:     getResourceName(obj),
+		VolumeID: ptr.Deref(volume.Status.ID, ""),
+	}
+	return osclients.Filter(actuator.osClient.ListVolumeSnapshots(ctx, listOpts), filters...), true
 }
 
 func (actuator volumesnapshotActuator) ListOSResourcesForImport(ctx context.Context, obj orcObjectPT, filter filterT) (iter.Seq2[*osResourceT, error], progress.ReconcileStatus) {
-	// TODO(scaffolding) If you need to filter resources on fields that the List() function
-	// of gophercloud does not support, it's possible to perform client-side filtering.
-	// Check osclients.ResourceFilter
-	var reconcileStatus progress.ReconcileStatus
-
 	volume, rs := dependency.FetchDependency[*orcv1alpha1.Volume](
-		ctx, actuator.k8sClient, obj.Namespace,
-		filter.VolumeRef, "Volume",
-		orcv1alpha1.IsAvailable,
+		ctx, actuator.k8sClient, obj.Namespace, filter.VolumeRef, "Volume", orcv1alpha1.IsAvailable,
 	)
-	reconcileStatus = reconcileStatus.WithReconcileStatus(rs)
-
-	if needsReschedule, _ := reconcileStatus.NeedsReschedule(); needsReschedule {
-		return nil, reconcileStatus
+	if needsReschedule, _ := rs.NeedsReschedule(); needsReschedule {
+		return nil, rs
 	}
 
+	var filters []osclients.ResourceFilter[osResourceT]
+	// Cinder does not support server-side filtering by description.
+	if filter.Description != nil {
+		filters = append(filters, func(snapshot *osResourceT) bool {
+			return snapshot.Description == *filter.Description
+		})
+	}
 	listOpts := snapshots.ListOpts{
-		Name:        string(ptr.Deref(filter.Name, "")),
-		Description: string(ptr.Deref(filter.Description, "")),
-		VolumeID:  ptr.Deref(volume.Status.ID, ""),
-		// TODO(scaffolding): Add more import filters
+		Name:     string(ptr.Deref(filter.Name, "")),
+		VolumeID: ptr.Deref(volume.Status.ID, ""),
 	}
-
-	return actuator.osClient.ListVolumeSnapshots(ctx, listOpts), reconcileStatus
+	return osclients.Filter(actuator.osClient.ListVolumeSnapshots(ctx, listOpts), filters...), nil
 }
 
 func (actuator volumesnapshotActuator) CreateResource(ctx context.Context, obj orcObjectPT) (*osResourceT, progress.ReconcileStatus) {
 	resource := obj.Spec.Resource
-	var reconcileStatus progress.ReconcileStatus
-
-	var volumeID string
-	volume, volumeDepRS := volumeDependency.RequireDependency(
-		ctx, actuator.k8sClient, obj, orcv1alpha1.IsAvailable,
-	)
-	reconcileStatus = reconcileStatus.WithReconcileStatus(volumeDepRS)
-	if volume != nil {
-		volumeID = ptr.Deref(volume.Status.ID, "")
+	volume, rs := volumeDependency.RequireDependency(ctx, actuator.k8sClient, obj, orcv1alpha1.IsAvailable)
+	if needsReschedule, _ := rs.NeedsReschedule(); needsReschedule {
+		return nil, rs
 	}
-	if needsReschedule, _ := reconcileStatus.NeedsReschedule(); needsReschedule {
-		return nil, reconcileStatus
+
+	metadata := make(map[string]string, len(resource.Metadata))
+	for _, entry := range resource.Metadata {
+		metadata[entry.Name] = entry.Value
 	}
 	createOpts := snapshots.CreateOpts{
 		Name:        getResourceName(obj),
 		Description: ptr.Deref(resource.Description, ""),
-		VolumeID:  volumeID,
-		// TODO(scaffolding): Add more fields
+		VolumeID:    ptr.Deref(volume.Status.ID, ""),
+		Force:       ptr.Deref(resource.Force, false),
+		Metadata:    metadata,
 	}
-
 	osResource, err := actuator.osClient.CreateVolumeSnapshot(ctx, createOpts)
 	if err != nil {
 		if !orcerrors.IsRetryable(err) {
@@ -160,82 +150,22 @@ func (actuator volumesnapshotActuator) CreateResource(ctx context.Context, obj o
 		}
 		return nil, progress.WrapError(err)
 	}
-
 	return osResource, nil
 }
 
 func (actuator volumesnapshotActuator) DeleteResource(ctx context.Context, _ orcObjectPT, resource *osResourceT) progress.ReconcileStatus {
-	if resource.Status == SnapshotStatusDeleting {
-		return progress.WaitingOnOpenStack(progress.WaitingOnReady, volumesnapshotDeletingPollingPeriod)
+	switch resource.Status {
+	case SnapshotStatusDeleting, SnapshotStatusCreating:
+		return progress.WaitingOnOpenStack(progress.WaitingOnDeletion, volumesnapshotDeletingPollingPeriod)
+	case SnapshotStatusErrorDeleting:
+		return progress.WrapError(orcerrors.Terminal(orcv1alpha1.ConditionReasonUnrecoverableError, "snapshot is in error_deleting status"))
 	}
-	return progress.WrapError(actuator.osClient.DeleteVolumeSnapshot(ctx, resource.ID))
-}
-
-func (actuator volumesnapshotActuator) updateResource(ctx context.Context, obj orcObjectPT, osResource *osResourceT) progress.ReconcileStatus {
-	log := ctrl.LoggerFrom(ctx)
-	resource := obj.Spec.Resource
-
-	updateOpts := snapshots.UpdateOpts{}
-
-	handleNameUpdate(&updateOpts, obj, osResource)
-	handleDescriptionUpdate(&updateOpts, resource, osResource)
-
-	// TODO(scaffolding): add handler for all fields supporting mutability
-
-	needsUpdate, err := needsUpdate(updateOpts)
-	if err != nil {
-		return progress.WrapError(
-			orcerrors.Terminal(orcv1alpha1.ConditionReasonInvalidConfiguration, "invalid configuration updating resource: "+err.Error(), err))
+	// Snapshots in error can still be deleted normally.
+	err := actuator.osClient.DeleteVolumeSnapshot(ctx, resource.ID)
+	if err != nil && !orcerrors.IsRetryable(err) {
+		err = orcerrors.Terminal(orcv1alpha1.ConditionReasonInvalidConfiguration, "invalid configuration deleting resource: "+err.Error(), err)
 	}
-	if !needsUpdate {
-		log.V(logging.Debug).Info("No changes")
-		return nil
-	}
-
-	_, err = actuator.osClient.UpdateVolumeSnapshot(ctx, osResource.ID, updateOpts)
-
-	if err != nil {
-		if !orcerrors.IsRetryable(err) {
-			err = orcerrors.Terminal(orcv1alpha1.ConditionReasonInvalidConfiguration, "invalid configuration updating resource: "+err.Error(), err)
-		}
-		return progress.WrapError(err)
-	}
-
-	return progress.NeedsRefresh()
-}
-
-func needsUpdate(updateOpts snapshots.UpdateOpts) (bool, error) {
-	updateOptsMap, err := updateOpts.ToSnapshotUpdateMap()
-	if err != nil {
-		return false, err
-	}
-
-	updateMap, ok := updateOptsMap["snapshot"].(map[string]any)
-	if !ok {
-		updateMap = make(map[string]any)
-	}
-
-	return len(updateMap) > 0, nil
-}
-
-func handleNameUpdate(updateOpts *snapshots.UpdateOpts, obj orcObjectPT, osResource *osResourceT) {
-	name := getResourceName(obj)
-	if osResource.Name != name {
-		updateOpts.Name = &name
-	}
-}
-
-func handleDescriptionUpdate(updateOpts *snapshots.UpdateOpts, resource *resourceSpecT, osResource *osResourceT) {
-	description := ptr.Deref(resource.Description, "")
-	if osResource.Description != description {
-		updateOpts.Description = &description
-	}
-}
-
-func (actuator volumesnapshotActuator) GetResourceReconcilers(ctx context.Context, orcObject orcObjectPT, osResource *osResourceT, controller interfaces.ResourceController) ([]resourceReconciler, progress.ReconcileStatus) {
-	return []resourceReconciler{
-		actuator.updateResource,
-	}, nil
+	return progress.WrapError(err)
 }
 
 type volumesnapshotHelperFactory struct{}
@@ -244,13 +174,10 @@ var _ helperFactory = volumesnapshotHelperFactory{}
 
 func newActuator(ctx context.Context, orcObject *orcv1alpha1.VolumeSnapshot, controller interfaces.ResourceController) (volumesnapshotActuator, progress.ReconcileStatus) {
 	log := ctrl.LoggerFrom(ctx)
-
-	// Ensure credential secrets exist and have our finalizer
-	_, reconcileStatus := credentialsDependency.RequireDependencies(ctx, controller.GetK8sClient(), orcObject, func(*corev1.Secret) bool { return true })
-	if needsReschedule, _ := reconcileStatus.NeedsReschedule(); needsReschedule {
-		return volumesnapshotActuator{}, reconcileStatus
+	_, rs := credentialsDependency.RequireDependencies(ctx, controller.GetK8sClient(), orcObject, func(*corev1.Secret) bool { return true })
+	if needsReschedule, _ := rs.NeedsReschedule(); needsReschedule {
+		return volumesnapshotActuator{}, rs
 	}
-
 	clientScope, err := controller.GetScopeFactory().NewClientScopeFromObject(ctx, controller.GetK8sClient(), log, orcObject)
 	if err != nil {
 		return volumesnapshotActuator{}, progress.WrapError(err)
@@ -259,21 +186,17 @@ func newActuator(ctx context.Context, orcObject *orcv1alpha1.VolumeSnapshot, con
 	if err != nil {
 		return volumesnapshotActuator{}, progress.WrapError(err)
 	}
-
-	return volumesnapshotActuator{
-		osClient:  osClient,
-		k8sClient: controller.GetK8sClient(),
-	}, nil
+	return volumesnapshotActuator{osClient: osClient, k8sClient: controller.GetK8sClient()}, nil
 }
 
 func (volumesnapshotHelperFactory) NewAPIObjectAdapter(obj orcObjectPT) adapterI {
 	return volumesnapshotAdapter{obj}
 }
 
-func (volumesnapshotHelperFactory) NewCreateActuator(ctx context.Context, orcObject orcObjectPT, controller interfaces.ResourceController) (createResourceActuator, progress.ReconcileStatus) {
-	return newActuator(ctx, orcObject, controller)
+func (volumesnapshotHelperFactory) NewCreateActuator(ctx context.Context, obj orcObjectPT, controller interfaces.ResourceController) (createResourceActuator, progress.ReconcileStatus) {
+	return newActuator(ctx, obj, controller)
 }
 
-func (volumesnapshotHelperFactory) NewDeleteActuator(ctx context.Context, orcObject orcObjectPT, controller interfaces.ResourceController) (deleteResourceActuator, progress.ReconcileStatus) {
-	return newActuator(ctx, orcObject, controller)
+func (volumesnapshotHelperFactory) NewDeleteActuator(ctx context.Context, obj orcObjectPT, controller interfaces.ResourceController) (deleteResourceActuator, progress.ReconcileStatus) {
+	return newActuator(ctx, obj, controller)
 }
