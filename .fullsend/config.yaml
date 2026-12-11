@@ -20,8 +20,23 @@ agents:
       model: gateway/gpt-6.1-sol
       effort: high
     - name: review
-      model: gateway/gpt-6-luna
+      model: gateway/gpt-6.2-sol
       effort: high
+      # Every pr-review persona names its own model (opus/sonnet/haiku) in its
+      # frontmatter, which resolves to anthropic-vertex. This repo has no Vertex
+      # credentials, and subagents.default does not override frontmatter, so
+      # each persona must be routed to the gateway explicitly.
+      subagents:
+        challenger: gateway/gpt-6.2-sol
+        correctness: gateway/gpt-6.2-sol
+        cross-repo-contracts: gateway/gpt-6.2-sol
+        docs-currency: gateway/gpt-6.2-sol
+        intent-coherence: gateway/gpt-6.2-sol
+        risk-assessment: gateway/gpt-6.2-sol
+        security: gateway/gpt-6.2-sol
+        security-triage: gateway/gpt-6.2-sol
+        style-conventions: gateway/gpt-6.2-sol
+        user-experience: gateway/gpt-6.2-sol
     - name: fix
       model: gateway/gpt-6.1-sol
       effort: high
@@ -47,4 +62,6 @@ inference:
             gpt-6-luna:
                 api: openai-responses
             gpt-6.1-sol:
+                api: openai-responses
+            gpt-6.2-sol:
                 api: openai-responses
