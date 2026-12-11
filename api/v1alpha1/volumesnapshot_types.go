@@ -46,7 +46,21 @@ type VolumeSnapshotResourceSpec struct {
 	// +listType=map
 	// +listMapKey=name
 	// +optional
-	Metadata []VolumeMetadata `json:"metadata,omitempty"`
+	Metadata []VolumeSnapshotMetadata `json:"metadata,omitempty"`
+}
+
+// VolumeSnapshotMetadata contains a snapshot metadata key and value pair.
+type VolumeSnapshotMetadata struct {
+	// name is the name of the metadata.
+	// +kubebuilder:validation:MinLength:=1
+	// +kubebuilder:validation:MaxLength:=255
+	// +required
+	Name string `json:"name,omitempty"`
+
+	// value is the value of the metadata. Empty values are permitted.
+	// +kubebuilder:validation:MaxLength:=255
+	// +required
+	Value string `json:"value"`
 }
 
 // VolumeSnapshotFilter defines an existing resource by its properties.
@@ -103,10 +117,9 @@ type VolumeSnapshotResourceStatus struct {
 	UpdatedAt *metav1.Time `json:"updatedAt,omitempty"`
 
 	// metadata contains the snapshot's key and value pairs.
-	// +kubebuilder:validation:MaxItems:=64
 	// +listType=atomic
 	// +optional
-	Metadata []VolumeMetadataStatus `json:"metadata,omitempty"`
+	Metadata []VolumeMetadataStatus `json:"metadata,omitempty"` //nolint:kubeapilinter // Cinder does not bound observed snapshot metadata entry counts
 
 	// projectID identifies the project owning the snapshot, when exposed by OpenStack.
 	// +kubebuilder:validation:MaxLength=1024

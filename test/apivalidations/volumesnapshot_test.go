@@ -18,14 +18,17 @@ package apivalidations
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	orcv1alpha1 "github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1"
+	"github.com/k-orc/openstack-resource-controller/v3/internal/util/applyconfigs"
 	applyconfigv1alpha1 "github.com/k-orc/openstack-resource-controller/v3/pkg/clients/applyconfiguration/api/v1alpha1"
 )
 
@@ -95,13 +98,13 @@ var _ = Describe("ORC VolumeSnapshot API validations", func() {
 	It("accepts all creation fields", func(ctx context.Context) {
 		obj := volumesnapshotStub(namespace)
 		patch := baseVolumeSnapshotPatch(obj)
-		patch.Spec.WithResource(testVolumeSnapshotResource().WithName("snapshot").WithDescription("description").WithForce(true).WithMetadata(applyconfigv1alpha1.VolumeMetadata().WithName("key").WithValue("value")))
+		patch.Spec.WithResource(testVolumeSnapshotResource().WithName("snapshot").WithDescription("description").WithForce(true).WithMetadata(applyconfigv1alpha1.VolumeSnapshotMetadata().WithName("key").WithValue("value")))
 		Expect(applyObj(ctx, obj, patch)).To(Succeed())
 	})
 	DescribeTable("keeps every resource field immutable", func(ctx context.Context, mutate func(*applyconfigv1alpha1.VolumeSnapshotResourceSpecApplyConfiguration)) {
 		obj := volumesnapshotStub(namespace)
 		patch := baseVolumeSnapshotPatch(obj)
-		original := testVolumeSnapshotResource().WithName("original").WithDescription("description").WithForce(false).WithMetadata(applyconfigv1alpha1.VolumeMetadata().WithName("key").WithValue("value"))
+		original := testVolumeSnapshotResource().WithName("original").WithDescription("description").WithForce(false).WithMetadata(applyconfigv1alpha1.VolumeSnapshotMetadata().WithName("key").WithValue("value"))
 		patch.Spec.WithResource(original)
 		Expect(applyObj(ctx, obj, patch)).To(Succeed())
 		mutate(original)
@@ -138,7 +141,44 @@ var _ = Describe("ORC VolumeSnapshot API validations", func() {
 	It("rejects duplicate metadata names", func(ctx context.Context) {
 		obj := volumesnapshotStub(namespace)
 		patch := baseVolumeSnapshotPatch(obj)
-		patch.Spec.WithResource(testVolumeSnapshotResource().WithMetadata(applyconfigv1alpha1.VolumeMetadata().WithName("duplicate").WithValue("one"), applyconfigv1alpha1.VolumeMetadata().WithName("duplicate").WithValue("two")))
+		patch.Spec.WithResource(testVolumeSnapshotResource().WithMetadata(applyconfigv1alpha1.VolumeSnapshotMetadata().WithName("duplicate").WithValue("one"), applyconfigv1alpha1.VolumeSnapshotMetadata().WithName("duplicate").WithValue("two")))
 		Expect(applyObj(ctx, obj, patch)).NotTo(Succeed())
+	})
+	DescribeTable("rejects invalid metadata", func(ctx context.Context, metadata *applyconfigv1alpha1.VolumeSnapshotMetadataApplyConfiguration) {
+		obj := volumesnapshotStub(namespace)
+		patch := baseVolumeSnapshotPatch(obj)
+		patch.Spec.WithResource(testVolumeSnapshotResource().WithMetadata(metadata))
+		Expect(applyObj(ctx, obj, patch)).NotTo(Succeed())
+	},
+		Entry("empty name", applyconfigv1alpha1.VolumeSnapshotMetadata().WithName("").WithValue("value")),
+		Entry("missing name", applyconfigv1alpha1.VolumeSnapshotMetadata().WithValue("value")),
+		Entry("long name", applyconfigv1alpha1.VolumeSnapshotMetadata().WithName(strings.Repeat("a", 256)).WithValue("value")),
+		Entry("missing value", applyconfigv1alpha1.VolumeSnapshotMetadata().WithName("key")),
+		Entry("long value", applyconfigv1alpha1.VolumeSnapshotMetadata().WithName("key").WithValue(strings.Repeat("a", 256))),
+	)
+	DescribeTable("accepts valid metadata", func(ctx context.Context, name, value string) {
+		obj := volumesnapshotStub(namespace)
+		patch := baseVolumeSnapshotPatch(obj)
+		patch.Spec.WithResource(testVolumeSnapshotResource().WithMetadata(applyconfigv1alpha1.VolumeSnapshotMetadata().WithName(name).WithValue(value)))
+		Expect(applyObj(ctx, obj, patch)).To(Succeed())
+	},
+		Entry("empty value", "key", ""),
+		Entry("maximum lengths", strings.Repeat("a", 255), strings.Repeat("b", 255)),
+	)
+	It("accepts more than 64 observed metadata entries", func(ctx context.Context) {
+		obj := volumesnapshotStub(namespace)
+		patch := baseVolumeSnapshotPatch(obj)
+		patch.Spec.WithManagementPolicy(orcv1alpha1.ManagementPolicyUnmanaged).WithImport(testVolumeSnapshotImport())
+		Expect(applyObj(ctx, obj, patch)).To(Succeed())
+
+		resourceStatus := applyconfigv1alpha1.VolumeSnapshotResourceStatus()
+		for i := range 65 {
+			resourceStatus.WithMetadata(applyconfigv1alpha1.VolumeMetadataStatus().WithName(fmt.Sprintf("key-%d", i)).WithValue("value"))
+		}
+		statusPatch := applyconfigv1alpha1.VolumeSnapshot(obj.Name, obj.Namespace).
+			WithStatus(applyconfigv1alpha1.VolumeSnapshotStatus().WithResource(resourceStatus))
+		Expect(k8sClient.Status().Patch(ctx, obj, applyconfigs.Patch(types.ApplyPatchType, statusPatch), client.ForceOwnership, client.FieldOwner("capo-apivalidations"))).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(obj), obj)).To(Succeed())
+		Expect(obj.Status.Resource.Metadata).To(HaveLen(65))
 	})
 })

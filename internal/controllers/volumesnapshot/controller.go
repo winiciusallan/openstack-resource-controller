@@ -37,7 +37,7 @@ import (
 
 const controllerName = "volumesnapshot"
 
-// +kubebuilder:rbac:groups=openstack.k-orc.cloud,resources=volumesnapshots,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=openstack.k-orc.cloud,resources=volumesnapshots,verbs=get;list;watch;patch
 // +kubebuilder:rbac:groups=openstack.k-orc.cloud,resources=volumesnapshots/status,verbs=get;update;patch
 
 type volumesnapshotReconcilerConstructor struct {

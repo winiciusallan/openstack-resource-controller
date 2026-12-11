@@ -35,6 +35,27 @@ find . -name '*.go' -exec sed -i \
   's|k-orc/openstack-resource-controller/v2|k-orc/openstack-resource-controller/v3|g' {} +
 ```
 
+### Go client and informer implementers: VolumeSnapshots
+
+VolumeSnapshot support adds methods to the public generated interfaces. This
+is a source-breaking change for downstream implementations, included in the
+v3 major-version transition:
+
+- The typed client interface
+  `pkg/clients/clientset/clientset/typed/api/v1alpha1.OpenstackV1alpha1Interface`
+  embeds `VolumeSnapshotsGetter`, requiring
+  `VolumeSnapshots(namespace string) VolumeSnapshotInterface`.
+- The informer group interface
+  `pkg/clients/informers/externalversions/api/v1alpha1.Interface` requires
+  `VolumeSnapshots() VolumeSnapshotInformer`.
+
+Regenerate downstream mocks against these updated interfaces, and add the
+corresponding methods to hand-written fakes, wrappers, and custom implementations
+(or delegate to the generated client/informer). The return types above belong
+to their respective interface packages. ORC's generated clients, fakes, and
+informers already implement these methods; callers using them directly need no
+additional changes beyond the module-path migration.
+
 ### Server: imageRef
 
 `imageRef` changed from a required value field (`KubernetesNameRef`) to an

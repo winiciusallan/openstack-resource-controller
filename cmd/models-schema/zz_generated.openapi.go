@@ -333,6 +333,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeSnapshotFilter":                  schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotFilter(ref),
 		"github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeSnapshotImport":                  schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotImport(ref),
 		"github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeSnapshotList":                    schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotList(ref),
+		"github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeSnapshotMetadata":                schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotMetadata(ref),
 		"github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeSnapshotResourceSpec":            schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotResourceSpec(ref),
 		"github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeSnapshotResourceStatus":          schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotResourceStatus(ref),
 		"github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeSnapshotSpec":                    schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotSpec(ref),
@@ -17205,6 +17206,35 @@ func schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotList(ref
 	}
 }
 
+func schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotMetadata(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "VolumeSnapshotMetadata contains a snapshot metadata key and value pair.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"name": {
+						SchemaProps: spec.SchemaProps{
+							Description: "name is the name of the metadata.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"value": {
+						SchemaProps: spec.SchemaProps{
+							Description: "value is the value of the metadata. Empty values are permitted.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+				},
+				Required: []string{"name", "value"},
+			},
+		},
+	}
+}
+
 func schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotResourceSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -17256,7 +17286,7 @@ func schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotResource
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeMetadata"),
+										Ref:     ref("github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeSnapshotMetadata"),
 									},
 								},
 							},
@@ -17267,7 +17297,7 @@ func schema_openstack_resource_controller_v3_api_v1alpha1_VolumeSnapshotResource
 			},
 		},
 		Dependencies: []string{
-			"github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeMetadata"},
+			"github.com/k-orc/openstack-resource-controller/v3/api/v1alpha1.VolumeSnapshotMetadata"},
 	}
 }
 

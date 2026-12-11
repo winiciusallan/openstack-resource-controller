@@ -18,7 +18,9 @@ package volumesnapshot
 
 import (
 	"context"
+	"fmt"
 	"iter"
+	"strings"
 	"time"
 
 	"github.com/gophercloud/gophercloud/v2/openstack/blockstorage/v3/snapshots"
@@ -36,10 +38,12 @@ import (
 )
 
 type (
-	osResourceT            = snapshots.Snapshot
-	createResourceActuator = interfaces.CreateResourceActuator[orcObjectPT, orcObjectT, filterT, osResourceT]
-	deleteResourceActuator = interfaces.DeleteResourceActuator[orcObjectPT, orcObjectT, osResourceT]
-	helperFactory          = interfaces.ResourceHelperFactory[orcObjectPT, orcObjectT, resourceSpecT, filterT, osResourceT]
+	osResourceT               = snapshots.Snapshot
+	createResourceActuator    = interfaces.CreateResourceActuator[orcObjectPT, orcObjectT, filterT, osResourceT]
+	deleteResourceActuator    = interfaces.DeleteResourceActuator[orcObjectPT, orcObjectT, osResourceT]
+	reconcileResourceActuator = interfaces.ReconcileResourceActuator[orcObjectPT, osResourceT]
+	resourceReconciler        = interfaces.ResourceReconciler[orcObjectPT, osResourceT]
+	helperFactory             = interfaces.ResourceHelperFactory[orcObjectPT, orcObjectT, resourceSpecT, filterT, osResourceT]
 )
 
 const (
@@ -54,6 +58,7 @@ type volumesnapshotActuator struct {
 
 var _ createResourceActuator = volumesnapshotActuator{}
 var _ deleteResourceActuator = volumesnapshotActuator{}
+var _ reconcileResourceActuator = volumesnapshotActuator{}
 
 func (volumesnapshotActuator) GetResourceID(osResource *osResourceT) string {
 	return osResource.ID
@@ -64,6 +69,10 @@ func (actuator volumesnapshotActuator) GetOSResourceByID(ctx context.Context, id
 	return resource, progress.WrapError(err)
 }
 
+func sourceVolumeReady(volume *orcv1alpha1.Volume) bool {
+	return orcv1alpha1.IsAvailable(volume) && ptr.Deref(volume.Status.ID, "") != ""
+}
+
 func (actuator volumesnapshotActuator) ListOSResourcesForAdoption(ctx context.Context, obj orcObjectPT) (iter.Seq2[*osResourceT, error], bool) {
 	resource := obj.Spec.Resource
 	if resource == nil {
@@ -72,16 +81,29 @@ func (actuator volumesnapshotActuator) ListOSResourcesForAdoption(ctx context.Co
 
 	// Adoption must not add deletion guards to the source volume.
 	volume, rs := dependency.FetchDependency[*orcv1alpha1.Volume](
-		ctx, actuator.k8sClient, obj.Namespace, &resource.VolumeRef, "Volume", orcv1alpha1.IsAvailable,
+		ctx, actuator.k8sClient, obj.Namespace, &resource.VolumeRef, "Volume", sourceVolumeReady,
 	)
+	adoptionErr := rs.GetError()
+	// An Available volume may briefly lose its ID before conditions refresh.
+	// Fail closed, including during orphan cleanup: false would permit removal
+	// of our finalizer without checking for an unrecorded snapshot.
+	if adoptionErr == nil && orcv1alpha1.IsAvailable(volume) && ptr.Deref(volume.Status.ID, "") == "" {
+		adoptionErr = fmt.Errorf("source Volume %s has no status ID", resource.VolumeRef)
+	}
+	if adoptionErr != nil {
+		return func(yield func(*osResourceT, error) bool) { yield(nil, adoptionErr) }, true
+	}
 	if needsReschedule, _ := rs.NeedsReschedule(); needsReschedule {
 		return nil, false
 	}
 
-	var filters []osclients.ResourceFilter[osResourceT]
+	volumeID := *volume.Status.ID
+	filters := []osclients.ResourceFilter[osResourceT]{func(snapshot *osResourceT) bool {
+		return snapshot.VolumeID == volumeID
+	}}
 	if resource.Description != nil {
 		filters = append(filters, func(snapshot *osResourceT) bool {
-			return snapshot.Description == *resource.Description
+			return snapshot.Description == strings.TrimSpace(*resource.Description)
 		})
 	}
 	// Metadata cannot be filtered server-side. Match requested entries while
@@ -97,21 +119,27 @@ func (actuator volumesnapshotActuator) ListOSResourcesForAdoption(ctx context.Co
 		})
 	}
 	listOpts := snapshots.ListOpts{
-		Name:     getResourceName(obj),
-		VolumeID: ptr.Deref(volume.Status.ID, ""),
+		Name:     strings.TrimSpace(getResourceName(obj)),
+		VolumeID: volumeID,
 	}
 	return osclients.Filter(actuator.osClient.ListVolumeSnapshots(ctx, listOpts), filters...), true
 }
 
 func (actuator volumesnapshotActuator) ListOSResourcesForImport(ctx context.Context, obj orcObjectPT, filter filterT) (iter.Seq2[*osResourceT, error], progress.ReconcileStatus) {
 	volume, rs := dependency.FetchDependency[*orcv1alpha1.Volume](
-		ctx, actuator.k8sClient, obj.Namespace, filter.VolumeRef, "Volume", orcv1alpha1.IsAvailable,
+		ctx, actuator.k8sClient, obj.Namespace, filter.VolumeRef, "Volume", sourceVolumeReady,
 	)
 	if needsReschedule, _ := rs.NeedsReschedule(); needsReschedule {
 		return nil, rs
 	}
 
 	var filters []osclients.ResourceFilter[osResourceT]
+	volumeID := ptr.Deref(volume.Status.ID, "")
+	if filter.VolumeRef != nil {
+		filters = append(filters, func(snapshot *osResourceT) bool {
+			return snapshot.VolumeID == volumeID
+		})
+	}
 	// Cinder does not support server-side filtering by description.
 	if filter.Description != nil {
 		filters = append(filters, func(snapshot *osResourceT) bool {
@@ -120,14 +148,14 @@ func (actuator volumesnapshotActuator) ListOSResourcesForImport(ctx context.Cont
 	}
 	listOpts := snapshots.ListOpts{
 		Name:     string(ptr.Deref(filter.Name, "")),
-		VolumeID: ptr.Deref(volume.Status.ID, ""),
+		VolumeID: volumeID,
 	}
 	return osclients.Filter(actuator.osClient.ListVolumeSnapshots(ctx, listOpts), filters...), nil
 }
 
 func (actuator volumesnapshotActuator) CreateResource(ctx context.Context, obj orcObjectPT) (*osResourceT, progress.ReconcileStatus) {
 	resource := obj.Spec.Resource
-	volume, rs := volumeDependency.RequireDependency(ctx, actuator.k8sClient, obj, orcv1alpha1.IsAvailable)
+	volume, rs := volumeDependency.RequireDependency(ctx, actuator.k8sClient, obj, sourceVolumeReady)
 	if needsReschedule, _ := rs.NeedsReschedule(); needsReschedule {
 		return nil, rs
 	}
@@ -137,9 +165,9 @@ func (actuator volumesnapshotActuator) CreateResource(ctx context.Context, obj o
 		metadata[entry.Name] = entry.Value
 	}
 	createOpts := snapshots.CreateOpts{
-		Name:        getResourceName(obj),
-		Description: ptr.Deref(resource.Description, ""),
-		VolumeID:    ptr.Deref(volume.Status.ID, ""),
+		Name:        strings.TrimSpace(getResourceName(obj)),
+		Description: strings.TrimSpace(ptr.Deref(resource.Description, "")),
+		VolumeID:    *volume.Status.ID,
 		Force:       ptr.Deref(resource.Force, false),
 		Metadata:    metadata,
 	}
@@ -151,6 +179,16 @@ func (actuator volumesnapshotActuator) CreateResource(ctx context.Context, obj o
 		return nil, progress.WrapError(err)
 	}
 	return osResource, nil
+}
+
+// The generic managed reconciliation path runs this after creation or adoption,
+// but never during deletion. Adoption itself must remain read-only.
+func (actuator volumesnapshotActuator) GetResourceReconcilers(ctx context.Context, obj orcObjectPT, _ *osResourceT, _ interfaces.ResourceController) ([]resourceReconciler, progress.ReconcileStatus) {
+	if obj.Spec.Resource == nil {
+		return nil, nil
+	}
+	_, rs := volumeDependency.RequireDependency(ctx, actuator.k8sClient, obj, sourceVolumeReady)
+	return nil, rs
 }
 
 func (actuator volumesnapshotActuator) DeleteResource(ctx context.Context, _ orcObjectPT, resource *osResourceT) progress.ReconcileStatus {

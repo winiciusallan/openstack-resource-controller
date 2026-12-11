@@ -5343,6 +5343,16 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: id
       type:
         scalar: string
+- name: com.github.k-orc.openstack-resource-controller.v3.api.v1alpha1.VolumeSnapshotMetadata
+  map:
+    fields:
+    - name: name
+      type:
+        scalar: string
+    - name: value
+      type:
+        scalar: string
+      default: ""
 - name: com.github.k-orc.openstack-resource-controller.v3.api.v1alpha1.VolumeSnapshotResourceSpec
   map:
     fields:
@@ -5356,7 +5366,7 @@ var schemaYAML = typed.YAMLObject(`types:
       type:
         list:
           elementType:
-            namedType: com.github.k-orc.openstack-resource-controller.v3.api.v1alpha1.VolumeMetadata
+            namedType: com.github.k-orc.openstack-resource-controller.v3.api.v1alpha1.VolumeSnapshotMetadata
           elementRelationship: associative
           keys:
           - name

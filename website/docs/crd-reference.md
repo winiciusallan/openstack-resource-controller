@@ -6350,7 +6350,6 @@ _Appears in:_
 
 _Appears in:_
 - [VolumeResourceSpec](#volumeresourcespec)
-- [VolumeSnapshotResourceSpec](#volumesnapshotresourcespec)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
@@ -6493,6 +6492,23 @@ _Appears in:_
 | `filter` _[VolumeSnapshotFilter](#volumesnapshotfilter)_ | filter contains a resource query which is expected to return a single<br />result. The controller will continue to retry if filter returns no<br />results. If filter returns multiple results the controller will set an<br />error state and will not continue to retry. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
+#### VolumeSnapshotMetadata
+
+
+
+VolumeSnapshotMetadata contains a snapshot metadata key and value pair.
+
+
+
+_Appears in:_
+- [VolumeSnapshotResourceSpec](#volumesnapshotresourcespec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name is the name of the metadata. |  | MaxLength: 255 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `value` _string_ | value is the value of the metadata. Empty values are permitted. |  | MaxLength: 255 <br />Required: \{\} <br /> |
+
+
 #### VolumeSnapshotResourceSpec
 
 
@@ -6510,7 +6526,7 @@ _Appears in:_
 | `description` _string_ | description is a human-readable description of the snapshot. |  | MaxLength: 255 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `volumeRef` _[KubernetesNameRef](#kubernetesnameref)_ | volumeRef references the ORC Volume from which to create the snapshot. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `force` _boolean_ | force permits creating a snapshot of an in-use volume. Defaults to false.<br />Such snapshots are crash-consistent, not necessarily application-consistent. |  | Optional: \{\} <br /> |
-| `metadata` _[VolumeMetadata](#volumemetadata) array_ | Refer to Kubernetes API documentation for fields of `metadata`. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
+| `metadata` _[VolumeSnapshotMetadata](#volumesnapshotmetadata) array_ | Refer to Kubernetes API documentation for fields of `metadata`. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 
 
 #### VolumeSnapshotResourceStatus
@@ -6533,7 +6549,7 @@ _Appears in:_
 | `size` _integer_ | size is the snapshot size in GiB. |  | Optional: \{\} <br /> |
 | `createdAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.29/#time-v1-meta)_ | createdAt is the time the snapshot was created. |  | Optional: \{\} <br /> |
 | `updatedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.29/#time-v1-meta)_ | updatedAt is the time the snapshot was last updated. |  | Optional: \{\} <br /> |
-| `metadata` _[VolumeMetadataStatus](#volumemetadatastatus) array_ | Refer to Kubernetes API documentation for fields of `metadata`. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
+| `metadata` _[VolumeMetadataStatus](#volumemetadatastatus) array_ | Refer to Kubernetes API documentation for fields of `metadata`. |  | Optional: \{\} <br /> |
 | `projectID` _string_ | projectID identifies the project owning the snapshot, when exposed by OpenStack. |  | MaxLength: 1024 <br />Optional: \{\} <br /> |
 
 

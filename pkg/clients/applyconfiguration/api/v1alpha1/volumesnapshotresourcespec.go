@@ -25,11 +25,11 @@ import (
 // VolumeSnapshotResourceSpecApplyConfiguration represents a declarative configuration of the VolumeSnapshotResourceSpec type for use
 // with apply.
 type VolumeSnapshotResourceSpecApplyConfiguration struct {
-	Name        *apiv1alpha1.OpenStackName         `json:"name,omitempty"`
-	Description *string                            `json:"description,omitempty"`
-	VolumeRef   *apiv1alpha1.KubernetesNameRef     `json:"volumeRef,omitempty"`
-	Force       *bool                              `json:"force,omitempty"`
-	Metadata    []VolumeMetadataApplyConfiguration `json:"metadata,omitempty"`
+	Name        *apiv1alpha1.OpenStackName                 `json:"name,omitempty"`
+	Description *string                                    `json:"description,omitempty"`
+	VolumeRef   *apiv1alpha1.KubernetesNameRef             `json:"volumeRef,omitempty"`
+	Force       *bool                                      `json:"force,omitempty"`
+	Metadata    []VolumeSnapshotMetadataApplyConfiguration `json:"metadata,omitempty"`
 }
 
 // VolumeSnapshotResourceSpecApplyConfiguration constructs a declarative configuration of the VolumeSnapshotResourceSpec type for use with
@@ -73,7 +73,7 @@ func (b *VolumeSnapshotResourceSpecApplyConfiguration) WithForce(value bool) *Vo
 // WithMetadata adds the given value to the Metadata field in the declarative configuration
 // and returns the receiver, so that objects can be build by chaining "With" function invocations.
 // If called multiple times, values provided by each call will be appended to the Metadata field.
-func (b *VolumeSnapshotResourceSpecApplyConfiguration) WithMetadata(values ...*VolumeMetadataApplyConfiguration) *VolumeSnapshotResourceSpecApplyConfiguration {
+func (b *VolumeSnapshotResourceSpecApplyConfiguration) WithMetadata(values ...*VolumeSnapshotMetadataApplyConfiguration) *VolumeSnapshotResourceSpecApplyConfiguration {
 	for i := range values {
 		if values[i] == nil {
 			panic("nil value passed to WithMetadata")

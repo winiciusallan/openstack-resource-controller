@@ -171,13 +171,17 @@ spec:
                     description: metadata contains key and value pairs associated
                       with the snapshot.
                     items:
+                      description: VolumeSnapshotMetadata contains a snapshot metadata
+                        key and value pair.
                       properties:
                         name:
-                          description: name is the name of the metadata
+                          description: name is the name of the metadata.
                           maxLength: 255
+                          minLength: 1
                           type: string
                         value:
-                          description: value is the value of the metadata
+                          description: value is the value of the metadata. Empty values
+                            are permitted.
                           maxLength: 255
                           type: string
                       required:
@@ -348,7 +352,6 @@ spec:
                           maxLength: 255
                           type: string
                       type: object
-                    maxItems: 64
                     type: array
                     x-kubernetes-list-type: atomic
                   name:

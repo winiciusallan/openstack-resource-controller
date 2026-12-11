@@ -17,6 +17,8 @@ limitations under the License.
 package volumesnapshot
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"iter"
 	"reflect"
@@ -38,16 +40,18 @@ import (
 	orcerrors "github.com/k-orc/openstack-resource-controller/v3/internal/util/errors"
 )
 
+const (
+	snapshotTestEmptyID = "empty ID"
+	snapshotTestNilID   = "nil ID"
+)
+
 func snapshotTestObjects(t *testing.T, available bool) (*orcv1alpha1.VolumeSnapshot, *orcv1alpha1.Volume, client.Client) {
 	t.Helper()
 	scheme := runtime.NewScheme()
 	if err := orcv1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	obj := &orcv1alpha1.VolumeSnapshot{
-		ObjectMeta: metav1.ObjectMeta{Name: "snapshot", Namespace: "namespace"},
-		Spec:       orcv1alpha1.VolumeSnapshotSpec{Resource: &orcv1alpha1.VolumeSnapshotResourceSpec{VolumeRef: "volume"}},
-	}
+	obj := &orcv1alpha1.VolumeSnapshot{ObjectMeta: metav1.ObjectMeta{Name: "snapshot", Namespace: "namespace"}, Spec: orcv1alpha1.VolumeSnapshotSpec{Resource: &orcv1alpha1.VolumeSnapshotResourceSpec{VolumeRef: "volume"}}}
 	volume := &orcv1alpha1.Volume{ObjectMeta: metav1.ObjectMeta{Name: "volume", Namespace: obj.Namespace}}
 	if available {
 		volume.Status.ID = ptr.To("volume-id")
@@ -56,21 +60,57 @@ func snapshotTestObjects(t *testing.T, available bool) (*orcv1alpha1.VolumeSnaps
 	return obj, volume, fake.NewClientBuilder().WithScheme(scheme).WithObjects(volume).Build()
 }
 
+// snapshotGuardClient implements only the finalizer SSA used by the dependency
+// helper, because the fake client does not support apply patches.
+type snapshotGuardClient struct {
+	client.Client
+	patches  int
+	getError error
+}
+
+func (c *snapshotGuardClient) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if c.getError != nil {
+		return c.getError
+	}
+	return c.Client.Get(ctx, key, obj, opts...)
+}
+func (c *snapshotGuardClient) Patch(ctx context.Context, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+	data, err := patch.Data(obj)
+	if err != nil {
+		return err
+	}
+	var applied struct {
+		Metadata struct {
+			Finalizers []string `json:"finalizers"`
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal(data, &applied); err != nil {
+		return err
+	}
+	current := &orcv1alpha1.Volume{}
+	if err := c.Client.Get(ctx, client.ObjectKeyFromObject(obj), current); err != nil {
+		return err
+	}
+	for _, f := range applied.Metadata.Finalizers {
+		if !slices.Contains(current.Finalizers, f) {
+			current.Finalizers = append(current.Finalizers, f)
+		}
+	}
+	c.patches++
+	return c.Update(ctx, current)
+}
+
 func TestCreateResource(t *testing.T) {
 	for _, full := range []bool{false, true} {
 		t.Run(map[bool]string{false: "minimal", true: "full"}[full], func(t *testing.T) {
-			obj, volume, k8sClient := snapshotTestObjects(t, true)
-			// Pre-existing guard avoids making fake-client SSA support part of this test.
-			volume.Finalizers = []string{finalizer}
-			if err := k8sClient.Update(t.Context(), volume); err != nil {
-				t.Fatal(err)
-			}
+			obj, _, base := snapshotTestObjects(t, true)
+			k8sClient := &snapshotGuardClient{Client: base}
 			want := snapshots.CreateOpts{Name: obj.Name, VolumeID: "volume-id", Metadata: map[string]string{}}
 			if full {
-				obj.Spec.Resource.Name = ptr.To(orcv1alpha1.OpenStackName("override"))
-				obj.Spec.Resource.Description = ptr.To("description")
+				obj.Spec.Resource.Name = ptr.To(orcv1alpha1.OpenStackName("  override  "))
+				obj.Spec.Resource.Description = ptr.To("  description  ")
 				obj.Spec.Resource.Force = ptr.To(true)
-				obj.Spec.Resource.Metadata = []orcv1alpha1.VolumeMetadata{{Name: "key", Value: "value"}, {Name: "other", Value: ""}}
+				obj.Spec.Resource.Metadata = []orcv1alpha1.VolumeSnapshotMetadata{{Name: "key", Value: "value"}, {Name: "other", Value: ""}}
 				want.Name, want.Description, want.Force = "override", "description", true
 				want.Metadata = map[string]string{"key": "value", "other": ""}
 			}
@@ -81,6 +121,9 @@ func TestCreateResource(t *testing.T) {
 			if rs.GetError() != nil || got != expected {
 				t.Fatalf("CreateResource = %v, %v", got, rs.GetError())
 			}
+			if k8sClient.patches != 1 {
+				t.Fatalf("guard patches = %d", k8sClient.patches)
+			}
 		})
 	}
 }
@@ -88,15 +131,10 @@ func TestCreateResource(t *testing.T) {
 func TestCreateResourceErrors(t *testing.T) {
 	for _, code := range []int{400, 409, 500, 501, 503} {
 		t.Run(strconv.Itoa(code), func(t *testing.T) {
-			obj, volume, k8sClient := snapshotTestObjects(t, true)
-			volume.Finalizers = []string{finalizer}
-			if err := k8sClient.Update(t.Context(), volume); err != nil {
-				t.Fatal(err)
-			}
+			obj, _, base := snapshotTestObjects(t, true)
 			osClient := mock.NewMockVolumeSnapshotClient(gomock.NewController(t))
-			apiErr := gophercloud.ErrUnexpectedResponseCode{Actual: code}
-			osClient.EXPECT().CreateVolumeSnapshot(t.Context(), gomock.Any()).Return(nil, apiErr)
-			got, rs := (volumesnapshotActuator{osClient: osClient, k8sClient: k8sClient}).CreateResource(t.Context(), obj)
+			osClient.EXPECT().CreateVolumeSnapshot(t.Context(), gomock.Any()).Return(nil, gophercloud.ErrUnexpectedResponseCode{Actual: code})
+			got, rs := (volumesnapshotActuator{osClient: osClient, k8sClient: &snapshotGuardClient{Client: base}}).CreateResource(t.Context(), obj)
 			var terminal *orcerrors.TerminalError
 			if got != nil || rs.GetError() == nil || errors.As(rs.GetError(), &terminal) != (code == 409 || code == 501) {
 				t.Fatalf("unexpected create result: %v, %v", got, rs.GetError())
@@ -106,27 +144,73 @@ func TestCreateResourceErrors(t *testing.T) {
 }
 
 func TestSnapshotDependenciesNotReady(t *testing.T) {
-	for _, missing := range []bool{false, true} {
-		obj, volume, k8sClient := snapshotTestObjects(t, false)
-		if missing {
-			if err := k8sClient.Delete(t.Context(), volume); err != nil {
-				t.Fatal(err)
+	for _, state := range []string{"unavailable", "missing", snapshotTestNilID, snapshotTestEmptyID} {
+		t.Run(state, func(t *testing.T) {
+			obj, volume, base := snapshotTestObjects(t, state == snapshotTestNilID || state == snapshotTestEmptyID)
+			switch state {
+			case "missing":
+				if err := base.Delete(t.Context(), volume); err != nil {
+					t.Fatal(err)
+				}
+			case snapshotTestNilID, snapshotTestEmptyID:
+				volume.Status.ID = nil
+				if state == snapshotTestEmptyID {
+					volume.Status.ID = ptr.To("")
+				}
+				if err := base.Update(t.Context(), volume); err != nil {
+					t.Fatal(err)
+				}
 			}
+			actuator := volumesnapshotActuator{osClient: mock.NewMockVolumeSnapshotClient(gomock.NewController(t)), k8sClient: &snapshotGuardClient{Client: base}}
+			seq, ok := actuator.ListOSResourcesForAdoption(t.Context(), obj)
+			if state == snapshotTestNilID || state == snapshotTestEmptyID {
+				if !ok || seq == nil {
+					t.Fatal("available source with missing ID must block adoption with an error iterator")
+				}
+				count := 0
+				for item, err := range seq {
+					count++
+					if item != nil || err == nil {
+						t.Fatalf("adoption = %v, %v", item, err)
+					}
+				}
+				if count != 1 {
+					t.Fatalf("error count = %d", count)
+				}
+			} else if ok || seq != nil {
+				t.Fatal("adoption should wait for volume")
+			}
+			if seq, rs := actuator.ListOSResourcesForImport(t.Context(), obj, filterT{VolumeRef: ptr.To(orcv1alpha1.KubernetesNameRef("volume"))}); seq != nil {
+				t.Fatal("import should wait")
+			} else if wait, _ := rs.NeedsReschedule(); !wait {
+				t.Fatal("import should reschedule")
+			}
+			if got, rs := actuator.CreateResource(t.Context(), obj); got != nil {
+				t.Fatal("creation should wait")
+			} else if wait, _ := rs.NeedsReschedule(); !wait {
+				t.Fatal("creation should reschedule")
+			}
+		})
+	}
+}
+
+func TestSnapshotAdoptionGetError(t *testing.T) {
+	obj, _, base := snapshotTestObjects(t, true)
+	want := errors.New("temporary Kubernetes API failure")
+	actuator := volumesnapshotActuator{osClient: mock.NewMockVolumeSnapshotClient(gomock.NewController(t)), k8sClient: &snapshotGuardClient{Client: base, getError: want}}
+	seq, ok := actuator.ListOSResourcesForAdoption(t.Context(), obj)
+	if !ok || seq == nil {
+		t.Fatal("lookup error must prevent creation, not disable adoption")
+	}
+	count := 0
+	for item, err := range seq {
+		count++
+		if item != nil || !errors.Is(err, want) {
+			t.Fatalf("adoption = %v, %v", item, err)
 		}
-		actuator := volumesnapshotActuator{osClient: mock.NewMockVolumeSnapshotClient(gomock.NewController(t)), k8sClient: k8sClient}
-		if seq, ok := actuator.ListOSResourcesForAdoption(t.Context(), obj); ok || seq != nil {
-			t.Fatal("adoption should wait for volume")
-		}
-		if seq, rs := actuator.ListOSResourcesForImport(t.Context(), obj, filterT{VolumeRef: ptr.To(orcv1alpha1.KubernetesNameRef("volume"))}); seq != nil {
-			t.Fatal("import should wait")
-		} else if wait, _ := rs.NeedsReschedule(); !wait {
-			t.Fatal("import should reschedule")
-		}
-		if got, rs := actuator.CreateResource(t.Context(), obj); got != nil {
-			t.Fatal("creation should wait")
-		} else if wait, _ := rs.NeedsReschedule(); !wait {
-			t.Fatal("creation should reschedule")
-		}
+	}
+	if count != 1 {
+		t.Fatalf("error count = %d", count)
 	}
 }
 
@@ -148,7 +232,7 @@ func TestSnapshotLists(t *testing.T) {
 			}
 			listErr := errors.New("list failed")
 			seq := iter.Seq2[*snapshots.Snapshot, error](func(yield func(*snapshots.Snapshot, error) bool) {
-				for _, candidate := range []*snapshots.Snapshot{{ID: "wrong", Description: "other"}, {ID: "match", Description: "wanted"}} {
+				for _, candidate := range []*snapshots.Snapshot{{ID: "wrong", VolumeID: "volume-id", Description: "other"}, {ID: "wrong-volume", VolumeID: "another-volume", Description: "wanted"}, {ID: "match", VolumeID: "volume-id", Description: "wanted"}} {
 					if !yield(candidate, nil) {
 						return
 					}
@@ -164,12 +248,11 @@ func TestSnapshotLists(t *testing.T) {
 					t.Fatal("expected adoption")
 				}
 			} else {
-				var rsErr error
 				seq, rs := actuator.ListOSResourcesForImport(t.Context(), obj, filter)
-				gotSeq, rsErr = seq, rs.GetError()
-				if rsErr != nil {
-					t.Fatal(rsErr)
+				if rs.GetError() != nil {
+					t.Fatal(rs.GetError())
 				}
+				gotSeq = seq
 			}
 			var ids []string
 			var gotErr error
@@ -180,7 +263,11 @@ func TestSnapshotLists(t *testing.T) {
 					ids = append(ids, item.ID)
 				}
 			}
-			if !slices.Equal(ids, []string{"match"}) || !errors.Is(gotErr, listErr) {
+			wantIDs := []string{"match"}
+			if !withVolume {
+				wantIDs = []string{"wrong-volume", "match"}
+			}
+			if !slices.Equal(ids, wantIDs) || !errors.Is(gotErr, listErr) {
 				t.Fatalf("list = %v, %v", ids, gotErr)
 			}
 			current := &orcv1alpha1.Volume{}
@@ -195,24 +282,23 @@ func TestSnapshotLists(t *testing.T) {
 }
 
 func TestSnapshotAdoptionMetadata(t *testing.T) {
-	obj, volume, k8sClient := snapshotTestObjects(t, true)
-	obj.Spec.Resource.Metadata = []orcv1alpha1.VolumeMetadata{{Name: "key", Value: "value"}, {Name: "empty", Value: ""}}
+	obj, _, k8sClient := snapshotTestObjects(t, true)
+	obj.Spec.Resource.Metadata = []orcv1alpha1.VolumeSnapshotMetadata{{Name: "key", Value: "value"}, {Name: "empty", Value: ""}}
 	candidates := []*snapshots.Snapshot{
-		{ID: "no metadata"},
-		{ID: "missing empty", Metadata: map[string]string{"key": "value"}},
-		{ID: "wrong value", Metadata: map[string]string{"key": "other", "empty": ""}},
-		{ID: "exact", Metadata: map[string]string{"key": "value", "empty": ""}},
-		{ID: "extra", Metadata: map[string]string{"key": "value", "empty": "", "extra": "allowed"}},
+		{ID: "no metadata", VolumeID: "volume-id"},
+		{ID: "missing empty", VolumeID: "volume-id", Metadata: map[string]string{"key": "value"}},
+		{ID: "wrong value", VolumeID: "volume-id", Metadata: map[string]string{"key": "other", "empty": ""}},
+		{ID: "exact", VolumeID: "volume-id", Metadata: map[string]string{"key": "value", "empty": ""}},
+		{ID: "extra", VolumeID: "volume-id", Metadata: map[string]string{"key": "value", "empty": "", "extra": "allowed"}},
 	}
-	seq := iter.Seq2[*snapshots.Snapshot, error](func(yield func(*snapshots.Snapshot, error) bool) {
+	osClient := mock.NewMockVolumeSnapshotClient(gomock.NewController(t))
+	osClient.EXPECT().ListVolumeSnapshots(t.Context(), snapshots.ListOpts{Name: obj.Name, VolumeID: "volume-id"}).Return(func(yield func(*snapshots.Snapshot, error) bool) {
 		for _, candidate := range candidates {
 			if !yield(candidate, nil) {
 				return
 			}
 		}
 	})
-	osClient := mock.NewMockVolumeSnapshotClient(gomock.NewController(t))
-	osClient.EXPECT().ListVolumeSnapshots(t.Context(), snapshots.ListOpts{Name: obj.Name, VolumeID: "volume-id"}).Return(seq)
 	got, ok := (volumesnapshotActuator{osClient: osClient, k8sClient: k8sClient}).ListOSResourcesForAdoption(t.Context(), obj)
 	if !ok {
 		t.Fatal("expected adoption")
@@ -226,13 +312,6 @@ func TestSnapshotAdoptionMetadata(t *testing.T) {
 	}
 	if !slices.Equal(ids, []string{"exact", "extra"}) {
 		t.Fatalf("metadata matches = %v", ids)
-	}
-	current := &orcv1alpha1.Volume{}
-	if err := k8sClient.Get(t.Context(), client.ObjectKeyFromObject(volume), current); err != nil {
-		t.Fatal(err)
-	}
-	if len(current.Finalizers) != 0 {
-		t.Fatalf("adoption added finalizers: %v", current.Finalizers)
 	}
 }
 
@@ -256,6 +335,67 @@ func TestSnapshotImportWithoutOptionalFilters(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("got %d candidates", count)
+	}
+}
+
+func TestSnapshotRecoveryAndGuard(t *testing.T) {
+	obj, volume, base := snapshotTestObjects(t, true)
+	obj.Spec.Resource.Name = ptr.To(orcv1alpha1.OpenStackName("  recovered  "))
+	obj.Spec.Resource.Description = ptr.To("  description  ")
+	osClient := mock.NewMockVolumeSnapshotClient(gomock.NewController(t))
+	// Simulate a successful create whose returned ID was never persisted.
+	created := &snapshots.Snapshot{ID: "created", VolumeID: "volume-id", Name: "recovered", Description: "description"}
+	osClient.EXPECT().CreateVolumeSnapshot(t.Context(), snapshots.CreateOpts{Name: "recovered", Description: "description", VolumeID: "volume-id", Metadata: map[string]string{}}).Return(created, nil)
+	creator := volumesnapshotActuator{osClient: osClient, k8sClient: &snapshotGuardClient{Client: base}}
+	if _, rs := creator.CreateResource(t.Context(), obj); rs.GetError() != nil {
+		t.Fatal(rs.GetError())
+	}
+	// Reset only the test's guard to independently exercise post-adoption acquisition.
+	if err := base.Get(t.Context(), client.ObjectKeyFromObject(volume), volume); err != nil {
+		t.Fatal(err)
+	}
+	volume.Finalizers = nil
+	if err := base.Update(t.Context(), volume); err != nil {
+		t.Fatal(err)
+	}
+	k8sClient := &snapshotGuardClient{Client: base}
+	actuator := volumesnapshotActuator{osClient: osClient, k8sClient: k8sClient}
+	osClient.EXPECT().ListVolumeSnapshots(t.Context(), snapshots.ListOpts{Name: "recovered", VolumeID: "volume-id"}).Return(func(yield func(*snapshots.Snapshot, error) bool) { yield(created, nil) })
+	seq, ok := actuator.ListOSResourcesForAdoption(t.Context(), obj)
+	if !ok {
+		t.Fatal("expected recovery adoption")
+	}
+	count := 0
+	for item, err := range seq {
+		if err != nil || item.ID != created.ID {
+			t.Fatalf("recovery = %v, %v", item, err)
+		}
+		count++
+	}
+	if count != 1 || k8sClient.patches != 0 {
+		t.Fatalf("adoption count=%d guard patches=%d", count, k8sClient.patches)
+	}
+	reconcilers, rs := actuator.GetResourceReconcilers(t.Context(), obj, created, nil)
+	if len(reconcilers) != 0 || rs.GetError() != nil {
+		t.Fatalf("reconcilers = %v, %v", reconcilers, rs.GetError())
+	}
+	current := &orcv1alpha1.Volume{}
+	if err := base.Get(t.Context(), client.ObjectKeyFromObject(volume), current); err != nil {
+		t.Fatal(err)
+	}
+	if k8sClient.patches != 1 || !slices.Contains(current.Finalizers, finalizer) {
+		t.Fatalf("guard not acquired: patches=%d finalizers=%v", k8sClient.patches, current.Finalizers)
+	}
+	if _, rs := actuator.GetResourceReconcilers(t.Context(), obj, created, nil); rs.GetError() != nil {
+		t.Fatal(rs.GetError())
+	}
+	if k8sClient.patches != 1 {
+		t.Fatal("guard acquisition is not idempotent")
+	}
+	obj.Spec.Resource = nil
+	actuator.k8sClient = &snapshotGuardClient{Client: base, getError: errors.New("must not look up source on import-only object")}
+	if _, rs := actuator.GetResourceReconcilers(t.Context(), obj, created, nil); rs.GetError() != nil {
+		t.Fatal(rs.GetError())
 	}
 }
 
