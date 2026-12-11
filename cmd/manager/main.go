@@ -59,6 +59,7 @@ import (
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/trunk"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/user"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/volume"
+	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/volumesnapshot"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/volumetype"
 	internalmanager "github.com/k-orc/openstack-resource-controller/v3/internal/manager"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/scheme"
@@ -144,6 +145,7 @@ func main() {
 		project.New(scopeFactory),
 		user.New(scopeFactory),
 		volume.New(scopeFactory),
+		volumesnapshot.New(scopeFactory),
 		volumetype.New(scopeFactory),
 		domain.New(scopeFactory),
 		service.New(scopeFactory),

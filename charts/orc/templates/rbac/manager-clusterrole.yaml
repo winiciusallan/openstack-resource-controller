@@ -95,8 +95,18 @@ rules:
   - trunks/status
   - users/status
   - volumes/status
+  - volumesnapshots/status
   - volumetypes/status
   verbs:
   - get
   - patch
   - update
+- apiGroups:
+  - openstack.k-orc.cloud
+  resources:
+  - volumesnapshots
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
