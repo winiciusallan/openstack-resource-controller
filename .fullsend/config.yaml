@@ -16,6 +16,7 @@ agents:
     - name: triage
       model: gateway/gpt-6-luna
     - name: code
+      source: harness/code.yaml
       model: gateway/gpt-6.1-sol
       effort: high
     - name: review

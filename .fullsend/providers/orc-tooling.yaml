@@ -1,0 +1,6 @@
+---
+# Credential-less provider: it exists only to attach the network policy in
+# profiles/orc-tooling.yaml to the code agent's sandbox. It declares no
+# credentials so it cannot collide with GH_TOKEN from the github-code provider.
+name: orc-tooling
+type: orc-tooling
