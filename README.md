@@ -94,6 +94,7 @@ kubectl delete -f $ORC_RELEASE
 | trunk                       |         |    ✔    |     ✔    |
 | user                        |         |    ◐    |     ◐    |
 | volume                      |         |    ◐    |     ◐    |
+| volume snapshot             |         |         |     ◐    |
 | volume type                 |         |    ◐    |     ◐    |
 
 
