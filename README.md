@@ -75,8 +75,10 @@ kubectl delete -f $ORC_RELEASE
 | flavor                      |         |    ✔    |     ✔    |
 | floating ip                 |         |    ◐    |     ◐    |
 | group                       |         |    ✔    |     ✔    |
+| host aggregate              |         |         |     ◐    |
 | image                       |    ✔    |    ✔    |     ✔    |
 | keypair                     |         |    ◐    |     ◐    |
+| lease                       |         |         |     ◐    |
 | limit                       |         |         |     ✔    |
 | network                     |         |    ◐    |     ◐    |
 | port                        |         |    ◐    |     ◐    |
@@ -91,6 +93,7 @@ kubectl delete -f $ORC_RELEASE
 | service                     |         |    ✔    |     ✔    |
 | share network               |         |         |     ◐    |
 | subnet                      |         |    ◐    |     ◐    |
+| swift container             |         |         |     ◐    |
 | trunk                       |         |    ✔    |     ✔    |
 | user                        |         |    ◐    |     ◐    |
 | volume                      |         |    ◐    |     ◐    |

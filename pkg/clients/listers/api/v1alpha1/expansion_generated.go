@@ -82,6 +82,14 @@ type GroupListerExpansion interface{}
 // GroupNamespaceLister.
 type GroupNamespaceListerExpansion interface{}
 
+// HostAggregateListerExpansion allows custom methods to be added to
+// HostAggregateLister.
+type HostAggregateListerExpansion interface{}
+
+// HostAggregateNamespaceListerExpansion allows custom methods to be added to
+// HostAggregateNamespaceLister.
+type HostAggregateNamespaceListerExpansion interface{}
+
 // ImageListerExpansion allows custom methods to be added to
 // ImageLister.
 type ImageListerExpansion interface{}
@@ -97,6 +105,14 @@ type KeyPairListerExpansion interface{}
 // KeyPairNamespaceListerExpansion allows custom methods to be added to
 // KeyPairNamespaceLister.
 type KeyPairNamespaceListerExpansion interface{}
+
+// LeaseListerExpansion allows custom methods to be added to
+// LeaseLister.
+type LeaseListerExpansion interface{}
+
+// LeaseNamespaceListerExpansion allows custom methods to be added to
+// LeaseNamespaceLister.
+type LeaseNamespaceListerExpansion interface{}
 
 // LimitListerExpansion allows custom methods to be added to
 // LimitLister.
@@ -241,6 +257,14 @@ type SubnetPoolListerExpansion interface{}
 // SubnetPoolNamespaceListerExpansion allows custom methods to be added to
 // SubnetPoolNamespaceLister.
 type SubnetPoolNamespaceListerExpansion interface{}
+
+// SwiftContainerListerExpansion allows custom methods to be added to
+// SwiftContainerLister.
+type SwiftContainerListerExpansion interface{}
+
+// SwiftContainerNamespaceListerExpansion allows custom methods to be added to
+// SwiftContainerNamespaceLister.
+type SwiftContainerNamespaceListerExpansion interface{}
 
 // TrunkListerExpansion allows custom methods to be added to
 // TrunkLister.

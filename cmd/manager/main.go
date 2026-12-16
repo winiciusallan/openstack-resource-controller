@@ -36,8 +36,10 @@ import (
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/floatingip"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/generic/interfaces"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/group"
+	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/hostaggregate"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/image"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/keypair"
+	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/lease"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/limit"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/network"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/port"
@@ -56,6 +58,7 @@ import (
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/sharenetwork"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/subnet"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/subnetpool"
+	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/swiftcontainer"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/trunk"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/user"
 	"github.com/k-orc/openstack-resource-controller/v3/internal/controllers/volume"
@@ -130,6 +133,7 @@ func main() {
 		network.New(scopeFactory),
 		subnet.New(scopeFactory),
 		subnetpool.New(scopeFactory),
+		swiftcontainer.New(scopeFactory),
 		dnszonecontroller.New(scopeFactory),
 		recordsetcontroller.New(scopeFactory),
 		router.New(scopeFactory),
@@ -155,6 +159,8 @@ func main() {
 		role.New(scopeFactory),
 		roleassignment.New(scopeFactory),
 		limit.New(scopeFactory),
+		hostaggregate.New(scopeFactory),
+		lease.New(scopeFactory),
 	}
 
 	restConfig := ctrl.GetConfigOrDie()

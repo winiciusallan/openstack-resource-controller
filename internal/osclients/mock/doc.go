@@ -53,8 +53,14 @@ import (
 //go:generate mockgen -package mock -destination=group.go -source=../group.go github.com/k-orc/openstack-resource-controller/internal/osclients/mock GroupClient
 //go:generate /usr/bin/env bash -c "cat ../../../hack/boilerplate.go.txt group.go > _group.go && mv _group.go group.go"
 
+//go:generate mockgen -package mock -destination=hostaggregate.go -source=../hostaggregate.go github.com/k-orc/openstack-resource-controller/internal/osclients/mock HostAggregateClient
+//go:generate /usr/bin/env bash -c "cat ../../../hack/boilerplate.go.txt hostaggregate.go > _hostaggregate.go && mv _hostaggregate.go hostaggregate.go"
+
 //go:generate mockgen -package mock -destination=keypair.go -source=../keypair.go github.com/k-orc/openstack-resource-controller/internal/osclients/mock KeyPairClient
 //go:generate /usr/bin/env bash -c "cat ../../../hack/boilerplate.go.txt keypair.go > _keypair.go && mv _keypair.go keypair.go"
+
+//go:generate mockgen -package mock -destination=lease.go -source=../lease.go github.com/k-orc/openstack-resource-controller/internal/osclients/mock LeaseClient
+//go:generate /usr/bin/env bash -c "cat ../../../hack/boilerplate.go.txt lease.go > _lease.go && mv _lease.go lease.go"
 
 //go:generate mockgen -package mock -destination=limit.go -source=../limit.go github.com/k-orc/openstack-resource-controller/internal/osclients/mock LimitClient
 //go:generate /usr/bin/env bash -c "cat ../../../hack/boilerplate.go.txt limit.go > _limit.go && mv _limit.go limit.go"
@@ -82,6 +88,9 @@ import (
 
 //go:generate mockgen -package mock -destination=subnetpool.go -source=../subnetpool.go github.com/k-orc/openstack-resource-controller/internal/osclients/mock SubnetPoolClient
 //go:generate /usr/bin/env bash -c "cat ../../../hack/boilerplate.go.txt subnetpool.go > _subnetpool.go && mv _subnetpool.go subnetpool.go"
+
+//go:generate mockgen -package mock -destination=swiftcontainer.go -source=../swiftcontainer.go github.com/k-orc/openstack-resource-controller/internal/osclients/mock SwiftContainerClient
+//go:generate /usr/bin/env bash -c "cat ../../../hack/boilerplate.go.txt swiftcontainer.go > _swiftcontainer.go && mv _swiftcontainer.go swiftcontainer.go"
 
 //go:generate mockgen -package mock -destination=user.go -source=../user.go github.com/k-orc/openstack-resource-controller/internal/osclients/mock UserClient
 //go:generate /usr/bin/env bash -c "cat ../../../hack/boilerplate.go.txt user.go > _user.go && mv _user.go user.go"

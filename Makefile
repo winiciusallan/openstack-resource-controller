@@ -2,9 +2,9 @@
 IMG ?= controller:latest
 BUNDLE_IMG ?= bundle:latest
 # ENVTEST_K8S_VERSION refers to the version of kubebuilder assets to be downloaded by envtest binary.
-ENVTEST_K8S_VERSION = 1.29.0
-TRIVY_VERSION = 0.69.3
-GO_VERSION ?= 1.26.11
+ENVTEST_K8S_VERSION = 1.29.5
+TRIVY_VERSION = 0.77.0
+GO_VERSION ?= 1.26.12
 
 # Get the currently used golang install path (in GOPATH/bin, unless GOBIN is set)
 ifeq (,$(shell go env GOBIN))
@@ -52,6 +52,7 @@ help: ## Display this help.
 .PHONY: manifests
 manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and CustomResourceDefinition objects.
 	$(CONTROLLER_GEN) rbac:roleName=manager-role crd webhook paths="./..." output:crd:artifacts:config=config/crd/bases
+	go run ./cmd/immutable-crd-generator
 
 .PHONY: modules
 modules:
@@ -103,6 +104,13 @@ verify-generated: generate
 		git diff; \
 		echo "generated files are out of date, run make generate"; exit 1; \
 	fi
+
+# CRD_COMPAT_BASE is the git ref to compare CRDs against. Defaults to the most
+# recent release tag.
+CRD_COMPAT_BASE ?=
+.PHONY: verify-crd-compat
+verify-crd-compat: crdify ## Errors if CRDs changed incompatibly since CRD_COMPAT_BASE.
+	CRDIFY=$(CRDIFY) hack/verify-crd-compat.sh $(CRD_COMPAT_BASE)
 
 .PHONY: fmt
 fmt: ## Run go fmt against code.
@@ -331,16 +339,18 @@ MOCKGEN = $(LOCALBIN)/mockgen
 KUTTL = $(LOCALBIN)/kubectl-kuttl
 GOVULNCHECK = $(LOCALBIN)/govulncheck
 OPERATOR_SDK = $(LOCALBIN)/operator-sdk
+CRDIFY = $(LOCALBIN)/crdify
 
 ## Tool Versions
-KUSTOMIZE_VERSION ?= v5.8.1
+KUSTOMIZE_VERSION ?= v5.8.2
 CONTROLLER_TOOLS_VERSION ?= v0.20.1
-ENVTEST_VERSION ?= release-0.23
-GOLANGCI_LINT_VERSION ?= v2.11.4
+ENVTEST_VERSION ?= v0.25.3
+GOLANGCI_LINT_VERSION ?= v2.16.0
 MOCKGEN_VERSION ?= v0.6.0
-KUTTL_VERSION ?= v0.28.0
-GOVULNCHECK_VERSION ?= v1.1.4
-OPERATOR_SDK_VERSION ?= v1.42.2
+KUTTL_VERSION ?= v0.29.0
+GOVULNCHECK_VERSION ?= v1.11.0
+OPERATOR_SDK_VERSION ?= v1.42.3
+CRDIFY_VERSION ?= v0.6.0
 
 .PHONY: kustomize
 kustomize: $(KUSTOMIZE) ## Download kustomize locally if necessary.
@@ -400,6 +410,11 @@ $(GOVULNCHECK): $(LOCALBIN)
 operator-sdk: $(OPERATOR_SDK) ## Download operator-sdk locally if necessary.
 $(OPERATOR_SDK): $(LOCALBIN)
 	$(call go-install-tool,$(OPERATOR_SDK),github.com/operator-framework/operator-sdk/cmd/operator-sdk,$(OPERATOR_SDK_VERSION))
+
+.PHONY: crdify
+crdify: $(CRDIFY) ## Download crdify locally if necessary.
+$(CRDIFY): $(LOCALBIN)
+	$(call go-install-tool,$(CRDIFY),sigs.k8s.io/crdify,$(CRDIFY_VERSION))
 
 # go-install-tool will 'go install' any package with custom target and name of binary, if it doesn't exist
 # $1 - target path with name of binary

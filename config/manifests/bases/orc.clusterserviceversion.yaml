@@ -64,6 +64,11 @@ spec:
       kind: Group
       name: groups.openstack.k-orc.cloud
       version: v1alpha1
+    - description: HostAggregate is the Schema for an ORC resource.
+      displayName: Host Aggregate
+      kind: HostAggregate
+      name: hostaggregates.openstack.k-orc.cloud
+      version: v1alpha1
     - description: Image is the Schema for an ORC resource.
       displayName: Image
       kind: Image
@@ -73,6 +78,11 @@ spec:
       displayName: Key Pair
       kind: KeyPair
       name: keypairs.openstack.k-orc.cloud
+      version: v1alpha1
+    - description: Lease is the Schema for an ORC resource.
+      displayName: Lease
+      kind: Lease
+      name: leases.openstack.k-orc.cloud
       version: v1alpha1
     - description: Limit is the Schema for an ORC resource.
       displayName: Limit
@@ -163,6 +173,11 @@ spec:
       displayName: Subnet
       kind: Subnet
       name: subnets.openstack.k-orc.cloud
+      version: v1alpha1
+    - description: SwiftContainer is the Schema for an ORC resource.
+      displayName: Swift Container
+      kind: SwiftContainer
+      name: swiftcontainers.openstack.k-orc.cloud
       version: v1alpha1
     - description: Trunk is the Schema for an ORC resource.
       displayName: Trunk

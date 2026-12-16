@@ -302,8 +302,8 @@ type ServerResourceSpec struct {
     Name *OpenStackName `json:"name,omitempty"`
 
     // +required
-    // +kubebuilder:validation:XValidation:rule="self == oldSelf",message="imageRef is immutable"
-    ImageRef KubernetesNameRef `json:"imageRef,omitempty"`
+    // +orc:immutableOnCreate
+    FlavorRef KubernetesNameRef `json:"flavorRef,omitempty"`
 
     // tags is mutable (no immutability validation)
     // +optional
@@ -328,6 +328,8 @@ type FlavorFilter struct {
 ```
 
 ### ResourceStatus (observed state)
+
+When the framework provides `status.id`, do not repeat that identifier in `status.resource`, even in a different type or encoding. Distinct identifiers and IDs of related or nested resources are not duplicates.
 
 ```go
 type FlavorResourceStatus struct {

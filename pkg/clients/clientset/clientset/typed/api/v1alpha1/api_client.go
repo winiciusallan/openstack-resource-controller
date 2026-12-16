@@ -36,8 +36,10 @@ type OpenstackV1alpha1Interface interface {
 	FlavorsGetter
 	FloatingIPsGetter
 	GroupsGetter
+	HostAggregatesGetter
 	ImagesGetter
 	KeyPairsGetter
+	LeasesGetter
 	LimitsGetter
 	NetworksGetter
 	PortsGetter
@@ -56,6 +58,7 @@ type OpenstackV1alpha1Interface interface {
 	ShareNetworksGetter
 	SubnetsGetter
 	SubnetPoolsGetter
+	SwiftContainersGetter
 	TrunksGetter
 	UsersGetter
 	VolumesGetter
@@ -99,12 +102,20 @@ func (c *OpenstackV1alpha1Client) Groups(namespace string) GroupInterface {
 	return newGroups(c, namespace)
 }
 
+func (c *OpenstackV1alpha1Client) HostAggregates(namespace string) HostAggregateInterface {
+	return newHostAggregates(c, namespace)
+}
+
 func (c *OpenstackV1alpha1Client) Images(namespace string) ImageInterface {
 	return newImages(c, namespace)
 }
 
 func (c *OpenstackV1alpha1Client) KeyPairs(namespace string) KeyPairInterface {
 	return newKeyPairs(c, namespace)
+}
+
+func (c *OpenstackV1alpha1Client) Leases(namespace string) LeaseInterface {
+	return newLeases(c, namespace)
 }
 
 func (c *OpenstackV1alpha1Client) Limits(namespace string) LimitInterface {
@@ -177,6 +188,10 @@ func (c *OpenstackV1alpha1Client) Subnets(namespace string) SubnetInterface {
 
 func (c *OpenstackV1alpha1Client) SubnetPools(namespace string) SubnetPoolInterface {
 	return newSubnetPools(c, namespace)
+}
+
+func (c *OpenstackV1alpha1Client) SwiftContainers(namespace string) SwiftContainerInterface {
+	return newSwiftContainers(c, namespace)
 }
 
 func (c *OpenstackV1alpha1Client) Trunks(namespace string) TrunkInterface {

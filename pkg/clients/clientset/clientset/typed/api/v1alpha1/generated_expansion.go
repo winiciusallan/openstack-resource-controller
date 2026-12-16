@@ -34,9 +34,13 @@ type FloatingIPExpansion interface{}
 
 type GroupExpansion interface{}
 
+type HostAggregateExpansion interface{}
+
 type ImageExpansion interface{}
 
 type KeyPairExpansion interface{}
+
+type LeaseExpansion interface{}
 
 type LimitExpansion interface{}
 
@@ -73,6 +77,8 @@ type ShareNetworkExpansion interface{}
 type SubnetExpansion interface{}
 
 type SubnetPoolExpansion interface{}
+
+type SwiftContainerExpansion interface{}
 
 type TrunkExpansion interface{}
 

@@ -125,90 +125,85 @@ var _ = Describe("ORC Server API validations", func() {
 		Expect(applyObj(ctx, server, patch)).To(MatchError(ContainSubstring("spec.resource.ports")))
 	})
 
-	It("should have immutable imageRef", func(ctx context.Context) {
+	It("should accept the deprecated top-level serverGroupRef", func(ctx context.Context) {
 		server := serverStub(namespace)
 		patch := baseServerPatch(server)
-		patch.Spec.WithResource(applyconfigv1alpha1.ServerResourceSpec().
-			WithImageRef("image-a").
-			WithFlavorRef("my-flavor").
-			WithPorts(applyconfigv1alpha1.ServerPortSpec().WithPortRef("my-port")))
+		patch.Spec.WithResource(testServerResource().WithServerGroupRef("sg-a"))
 		Expect(applyObj(ctx, server, patch)).To(Succeed())
-
-		patch.Spec.WithResource(applyconfigv1alpha1.ServerResourceSpec().
-			WithImageRef("image-b").
-			WithFlavorRef("my-flavor").
-			WithPorts(applyconfigv1alpha1.ServerPortSpec().WithPortRef("my-port")))
-		Expect(applyObj(ctx, server, patch)).To(MatchError(ContainSubstring("imageRef is immutable")))
+		Expect(server.Spec.Resource.ServerGroupRef).To(HaveValue(Equal(orcv1alpha1.KubernetesNameRef("sg-a")))) //nolint:staticcheck // Testing the deprecated field
 	})
 
-	It("should have immutable flavorRef", func(ctx context.Context) {
+	It("should accept the deprecated serverGroupRef with other scheduler hints", func(ctx context.Context) {
 		server := serverStub(namespace)
 		patch := baseServerPatch(server)
-		patch.Spec.WithResource(applyconfigv1alpha1.ServerResourceSpec().
-			WithImageRef("my-image").
-			WithFlavorRef("flavor-a").
-			WithPorts(applyconfigv1alpha1.ServerPortSpec().WithPortRef("my-port")))
+		patch.Spec.WithResource(testServerResource().
+			WithServerGroupRef("sg-a").
+			WithSchedulerHints(applyconfigv1alpha1.ServerSchedulerHints().WithDifferentHostServerRefs("other")))
 		Expect(applyObj(ctx, server, patch)).To(Succeed())
-
-		patch.Spec.WithResource(applyconfigv1alpha1.ServerResourceSpec().
-			WithImageRef("my-image").
-			WithFlavorRef("flavor-b").
-			WithPorts(applyconfigv1alpha1.ServerPortSpec().WithPortRef("my-port")))
-		Expect(applyObj(ctx, server, patch)).To(MatchError(ContainSubstring("flavorRef is immutable")))
 	})
 
-	It("should have immutable schedulerHints", func(ctx context.Context) {
+	It("should reject both serverGroupRef spellings", func(ctx context.Context) {
 		server := serverStub(namespace)
 		patch := baseServerPatch(server)
-		patch.Spec.WithResource(applyconfigv1alpha1.ServerResourceSpec().
-			WithImageRef("my-image").
-			WithFlavorRef("my-flavor").
-			WithPorts(applyconfigv1alpha1.ServerPortSpec().WithPortRef("my-port")).
+		patch.Spec.WithResource(testServerResource().
+			WithServerGroupRef("sg-a").
+			WithSchedulerHints(applyconfigv1alpha1.ServerSchedulerHints().WithServerGroupRef("sg-a")))
+		Expect(applyObj(ctx, server, patch)).To(MatchError(ContainSubstring("serverGroupRef and schedulerHints.serverGroupRef are mutually exclusive")))
+	})
+
+	It("should have immutable deprecated serverGroupRef", func(ctx context.Context) {
+		server := serverStub(namespace)
+		patch := baseServerPatch(server)
+		patch.Spec.WithResource(testServerResource().WithServerGroupRef("sg-a"))
+		Expect(applyObj(ctx, server, patch)).To(Succeed())
+
+		patch.Spec.WithResource(testServerResource().WithServerGroupRef("sg-b"))
+		Expect(applyObj(ctx, server, patch)).To(MatchError(ContainSubstring("serverGroupRef is immutable")))
+	})
+
+	It("should allow moving the deprecated serverGroupRef under schedulerHints", func(ctx context.Context) {
+		server := serverStub(namespace)
+		patch := baseServerPatch(server)
+		patch.Spec.WithResource(testServerResource().WithServerGroupRef("sg-a"))
+		Expect(applyObj(ctx, server, patch)).To(Succeed())
+
+		patch.Spec.WithResource(testServerResource().
 			WithSchedulerHints(applyconfigv1alpha1.ServerSchedulerHints().WithServerGroupRef("sg-a")))
 		Expect(applyObj(ctx, server, patch)).To(Succeed())
+		Expect(server.Spec.Resource.ServerGroupRef).To(BeNil()) //nolint:staticcheck // Testing the deprecated field
+		Expect(server.Spec.Resource.SchedulerHints.ServerGroupRef).To(HaveValue(Equal(orcv1alpha1.KubernetesNameRef("sg-a"))))
+	})
 
-		patch.Spec.WithResource(applyconfigv1alpha1.ServerResourceSpec().
-			WithImageRef("my-image").
-			WithFlavorRef("my-flavor").
-			WithPorts(applyconfigv1alpha1.ServerPortSpec().WithPortRef("my-port")).
-			WithSchedulerHints(applyconfigv1alpha1.ServerSchedulerHints().WithServerGroupRef("sg-b")))
+	It("should not permit removing the deprecated serverGroupRef or changing its value during migration", func(ctx context.Context) {
+		server := serverStub(namespace)
+		patch := baseServerPatch(server)
+		patch.Spec.WithResource(testServerResource().WithServerGroupRef("sg-a"))
+		Expect(applyObj(ctx, server, patch)).To(Succeed())
+
+		patch.Spec.WithResource(testServerResource())
+		Expect(applyObj(ctx, server, patch)).To(MatchError(ContainSubstring("serverGroupRef is immutable")))
+
+		patch.Spec.Resource.WithSchedulerHints(applyconfigv1alpha1.ServerSchedulerHints().WithServerGroupRef("sg-b"))
+		Expect(applyObj(ctx, server, patch)).To(MatchError(ContainSubstring("serverGroupRef is immutable")))
+
+		patch.Spec.Resource.WithSchedulerHints(applyconfigv1alpha1.ServerSchedulerHints().
+			WithServerGroupRef("sg-a").WithDifferentHostServerRefs("other"))
 		Expect(applyObj(ctx, server, patch)).To(MatchError(ContainSubstring("schedulerHints is immutable")))
 	})
 
-	It("should have immutable keypairRef", func(ctx context.Context) {
+	It("should reject moving the deprecated serverGroupRef into existing schedulerHints", func(ctx context.Context) {
 		server := serverStub(namespace)
 		patch := baseServerPatch(server)
-		patch.Spec.WithResource(applyconfigv1alpha1.ServerResourceSpec().
-			WithImageRef("my-image").
-			WithFlavorRef("my-flavor").
-			WithPorts(applyconfigv1alpha1.ServerPortSpec().WithPortRef("my-port")).
-			WithKeypairRef("kp-a"))
+		patch.Spec.WithResource(testServerResource().
+			WithServerGroupRef("sg-a").
+			WithSchedulerHints(applyconfigv1alpha1.ServerSchedulerHints().WithDifferentHostServerRefs("other")))
 		Expect(applyObj(ctx, server, patch)).To(Succeed())
 
-		patch.Spec.WithResource(applyconfigv1alpha1.ServerResourceSpec().
-			WithImageRef("my-image").
-			WithFlavorRef("my-flavor").
-			WithPorts(applyconfigv1alpha1.ServerPortSpec().WithPortRef("my-port")).
-			WithKeypairRef("kp-b"))
-		Expect(applyObj(ctx, server, patch)).To(MatchError(ContainSubstring("keypairRef is immutable")))
-	})
-
-	It("should have immutable configDrive", func(ctx context.Context) {
-		server := serverStub(namespace)
-		patch := baseServerPatch(server)
-		patch.Spec.WithResource(applyconfigv1alpha1.ServerResourceSpec().
-			WithImageRef("my-image").
-			WithFlavorRef("my-flavor").
-			WithPorts(applyconfigv1alpha1.ServerPortSpec().WithPortRef("my-port")).
-			WithConfigDrive(true))
-		Expect(applyObj(ctx, server, patch)).To(Succeed())
-
-		patch.Spec.WithResource(applyconfigv1alpha1.ServerResourceSpec().
-			WithImageRef("my-image").
-			WithFlavorRef("my-flavor").
-			WithPorts(applyconfigv1alpha1.ServerPortSpec().WithPortRef("my-port")).
-			WithConfigDrive(false))
-		Expect(applyObj(ctx, server, patch)).To(MatchError(ContainSubstring("configDrive is immutable")))
+		patch.Spec.WithResource(testServerResource().
+			WithSchedulerHints(applyconfigv1alpha1.ServerSchedulerHints().
+				WithDifferentHostServerRefs("other").
+				WithServerGroupRef("sg-a")))
+		Expect(applyObj(ctx, server, patch)).To(MatchError(ContainSubstring("schedulerHints is immutable")))
 	})
 
 	It("should reject duplicate tags", func(ctx context.Context) {

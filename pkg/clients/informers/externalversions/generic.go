@@ -69,10 +69,14 @@ func (f *sharedInformerFactory) ForResource(resource schema.GroupVersionResource
 		return &genericInformer{resource: resource.GroupResource(), informer: f.Openstack().V1alpha1().FloatingIPs().Informer()}, nil
 	case v1alpha1.SchemeGroupVersion.WithResource("groups"):
 		return &genericInformer{resource: resource.GroupResource(), informer: f.Openstack().V1alpha1().Groups().Informer()}, nil
+	case v1alpha1.SchemeGroupVersion.WithResource("hostaggregates"):
+		return &genericInformer{resource: resource.GroupResource(), informer: f.Openstack().V1alpha1().HostAggregates().Informer()}, nil
 	case v1alpha1.SchemeGroupVersion.WithResource("images"):
 		return &genericInformer{resource: resource.GroupResource(), informer: f.Openstack().V1alpha1().Images().Informer()}, nil
 	case v1alpha1.SchemeGroupVersion.WithResource("keypairs"):
 		return &genericInformer{resource: resource.GroupResource(), informer: f.Openstack().V1alpha1().KeyPairs().Informer()}, nil
+	case v1alpha1.SchemeGroupVersion.WithResource("leases"):
+		return &genericInformer{resource: resource.GroupResource(), informer: f.Openstack().V1alpha1().Leases().Informer()}, nil
 	case v1alpha1.SchemeGroupVersion.WithResource("limits"):
 		return &genericInformer{resource: resource.GroupResource(), informer: f.Openstack().V1alpha1().Limits().Informer()}, nil
 	case v1alpha1.SchemeGroupVersion.WithResource("networks"):
@@ -109,6 +113,8 @@ func (f *sharedInformerFactory) ForResource(resource schema.GroupVersionResource
 		return &genericInformer{resource: resource.GroupResource(), informer: f.Openstack().V1alpha1().Subnets().Informer()}, nil
 	case v1alpha1.SchemeGroupVersion.WithResource("subnetpools"):
 		return &genericInformer{resource: resource.GroupResource(), informer: f.Openstack().V1alpha1().SubnetPools().Informer()}, nil
+	case v1alpha1.SchemeGroupVersion.WithResource("swiftcontainers"):
+		return &genericInformer{resource: resource.GroupResource(), informer: f.Openstack().V1alpha1().SwiftContainers().Informer()}, nil
 	case v1alpha1.SchemeGroupVersion.WithResource("trunks"):
 		return &genericInformer{resource: resource.GroupResource(), informer: f.Openstack().V1alpha1().Trunks().Informer()}, nil
 	case v1alpha1.SchemeGroupVersion.WithResource("users"):

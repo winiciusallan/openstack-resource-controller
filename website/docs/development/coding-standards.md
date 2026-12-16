@@ -52,6 +52,59 @@ For detailed information on error handling patterns, including transient vs term
 
 Each resource reconciler returned by `GetResourceReconcilers` must target exactly one OpenStack API. Operations that use a separate API from the resource's Update API (e.g. Neutron tags, security group rules, flavor extra specs) must be implemented as their own reconciler, not embedded in `updateResource`. See [ReconcileResourceActuator](interfaces.md#reconcileresourceactuator) for details.
 
+## API compatibility
+
+ORC serves a single API version, `v1alpha1`, and users upgrade objects in
+place. Spec changes in a served API version must not break existing
+manifests or stored objects:
+
+- Add fields; do not remove or rename them. To replace a field, keep the old
+  one as a deprecated alias that the controller still reads, and use a CEL
+  rule to make the two mutually exclusive.
+- Only loosen validation: do not add required fields, lower maximums, raise
+  minimums, add or change patterns, or remove enum values. Kubernetes
+  validation ratcheting accepts unchanged invalid values on update, but new
+  objects are still rejected.
+- A new CEL rule must hold for every object that was valid before the change.
+
+Status fields are not covered by this policy. Breaking spec changes require a
+new API version.
+
+`make verify-crd-compat` compares the CRDs against the latest release, or
+against `CRD_COMPAT_BASE` if set, using
+[crdify](https://github.com/kubernetes-sigs/crdify). CI runs the same check
+against the base of each pull request. It reports every CEL rule change, so
+when a change is intentional and safe (for example a status field removal, or
+a CEL rule that cannot reject existing objects), add the `crd-compat-override`
+label and explain why in the pull request description.
+
+## Immutable fields
+
+Use `+orc:immutableOnCreate` to freeze a field when a managed resource is
+created, regardless of whether the field is optional or required:
+
+```go
+// +orc:immutableOnCreate
+AvailabilityZone string `json:"availabilityZone,omitempty"`
+```
+
+`make manifests` emits the same parent-scoped CEL transition rule for all
+fields marked this way. It freezes presence and value as seen by validation:
+
+- An optional field without a default cannot be added, removed, or changed.
+- A required field cannot be changed; the schema already requires its presence.
+- A defaulted field cannot change its effective value. Omission is equivalent
+  to supplying the schema default explicitly.
+
+The marker supports non-nullable fields directly on a resource spec. Removing
+an optional ancestor could otherwise skip the rule. A managed object cannot
+omit `spec.resource` or change its management policy.
+
+Use explicit CEL for exceptions such as one-way transitions or alias migrations.
+The shared suite in `test/apivalidations/immutability_test.go` covers the
+standard marker behavior. Add resource-specific tests for interactions such
+as defaulting, mutually exclusive fields, or custom transitions.
+
 ## Logging
 
 ORC uses four logging levels defined in `internal/logging/levels.go`:
@@ -144,6 +197,7 @@ ptr.To(someValue)
 
 - Unit tests: `*_test.go` alongside source files
 - API validation tests: `test/apivalidations/<resource>_test.go`
+- CRD upgrade tests from published releases: `test/upgrade/<resource>_test.go`
 
 ### Mocking
 

@@ -29,8 +29,9 @@ type GroupImport struct {
 	// id contains the unique identifier of an existing OpenStack resource. Note
 	// that when specifying an import by ID, the resource MUST already exist.
 	// The ORC object will enter an error state if the resource does not exist.
-	// +kubebuilder:validation:Format:=uuid
-	// +kubebuilder:validation:MaxLength:=36
+	// +kubebuilder:validation:Pattern=`^([0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}|[0-9a-fA-F]{64})$`
+	// +kubebuilder:validation:MinLength=32
+	// +kubebuilder:validation:MaxLength=64
 	// +optional
 	ID *string `json:"id,omitempty"` //nolint:kubeapilinter
 
@@ -142,6 +143,7 @@ func (i *Group) GetConditions() []metav1.Condition {
 // +kubebuilder:printcolumn:name="ID",type="string",JSONPath=".status.id",description="Resource ID"
 // +kubebuilder:printcolumn:name="Available",type="string",JSONPath=".status.conditions[?(@.type=='Available')].status",description="Availability status of resource"
 // +kubebuilder:printcolumn:name="Message",type="string",JSONPath=".status.conditions[?(@.type=='Progressing')].message",description="Message describing current progress status"
+// +kubebuilder:validation:XValidation:rule="!has(self.spec.resource) || has(self.spec.resource.name) || size(self.metadata.name) <= 64",message="metadata.name must be at most 64 characters when spec.resource.name is not set"
 
 // Group is the Schema for an ORC resource.
 type Group struct {

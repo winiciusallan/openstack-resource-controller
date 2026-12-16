@@ -15,6 +15,7 @@ import (
 
 const (
 	defaultAPIVersion = "v1alpha1"
+	printColumnString = "string"
 )
 
 //go:embed data/api.template
@@ -83,11 +84,33 @@ type templateFields struct {
 	// ResourceIDValidations indicates the ID of this resource has special validation requirements instead of
 	// the default UUID format.
 	ResourceIDValidations []string
+
+	// ResourceNameMaxLength is the maximum length of the OpenStack
+	// resource name, if it is shorter than the maximum length of
+	// metadata.name. When set, metadata.name is validated against it if
+	// spec.resource.name is not set, because metadata.name is then used as
+	// the OpenStack resource name.
+	ResourceNameMaxLength int
+}
+
+// keystoneMappedIDValidations accepts both standard UUID-form Keystone IDs and
+// 64-character SHA-256 mapped public IDs used by some LDAP-backed Keystone
+// deployments. See keystone.identity.id_generators.sha256.
+//
+// The UUID alternative allows omitted hyphens, matching kube-openapi's `uuid`
+// format validation, which the shared default rule used before this resource
+// had its own validations. 32 characters is therefore the shortest accepted
+// ID: an unhyphenated UUID.
+var keystoneMappedIDValidations = []string{
+	"Pattern=`^([0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}|[0-9a-fA-F]{64})$`",
+	"MinLength=32",
+	"MaxLength=64",
 }
 
 var resources []templateFields = []templateFields{
 	{
-		Name: "Domain",
+		Name:                  "Domain",
+		ResourceNameMaxLength: 64,
 		ResourceIDValidations: []string{
 			"Pattern=`^[a-zA-Z0-9-]+$`",
 			"MinLength=1",
@@ -110,7 +133,7 @@ var resources []templateFields = []templateFields{
 		AdditionalPrintColumns: []additionalPrintColumn{
 			{
 				Name:        "Address",
-				Type:        "string",
+				Type:        printColumnString,
 				JSONPath:    ".status.resource.floatingIP",
 				Description: "Allocated IP address",
 			},
@@ -138,7 +161,7 @@ var resources []templateFields = []templateFields{
 		AdditionalPrintColumns: []additionalPrintColumn{
 			{
 				Name:        "Addresses",
-				Type:        "string",
+				Type:        printColumnString,
 				JSONPath:    ".status.resource.fixedIPs[*].ip",
 				Description: "Allocated IP addresses",
 			},
@@ -146,11 +169,13 @@ var resources []templateFields = []templateFields{
 		ExistingOSClient: true,
 	},
 	{
-		Name:             "Project",
-		ExistingOSClient: true,
+		Name:                  "Project",
+		ResourceNameMaxLength: 64,
+		ExistingOSClient:      true,
 	},
 	{
-		Name: "Role",
+		Name:                  "Role",
+		ResourceNameMaxLength: 64,
 	},
 	{
 		Name:         "RoleAssignment",
@@ -185,7 +210,8 @@ var resources []templateFields = []templateFields{
 		ExistingOSClient: true,
 	},
 	{
-		Name: "User",
+		Name:                  "User",
+		ResourceIDValidations: keystoneMappedIDValidations,
 	},
 	{
 		Name: "Volume",
@@ -204,7 +230,9 @@ var resources []templateFields = []templateFields{
 		UsesNameAsID: true, // Keypairs uses name as ID, not UUID
 	},
 	{
-		Name: "Group",
+		Name:                  "Group",
+		ResourceNameMaxLength: 64,
+		ResourceIDValidations: keystoneMappedIDValidations,
 	},
 	{
 		Name:       "Endpoint",
@@ -231,6 +259,10 @@ var resources []templateFields = []templateFields{
 		Name: "RecordSet",
 	},
 	{
+		Name:                  "Lease",
+		ResourceNameMaxLength: 80,
+	},
+	{
 		Name:       "RegisteredLimit",
 		IsNotNamed: true,
 	},
@@ -240,7 +272,7 @@ var resources []templateFields = []templateFields{
 		AdditionalPrintColumns: []additionalPrintColumn{
 			{
 				Name:        "Resource",
-				Type:        "string",
+				Type:        printColumnString,
 				JSONPath:    ".status.resource.resourceName",
 				Description: "The name of the resource this limit is associated with",
 			},
@@ -252,9 +284,27 @@ var resources []templateFields = []templateFields{
 			},
 			{
 				Name:        "Policy",
-				Type:        "string",
+				Type:        printColumnString,
 				JSONPath:    ".spec.managementPolicy",
 				Description: "Whether this limit is imported",
+			},
+		},
+	},
+	{
+		Name: "HostAggregate",
+		ResourceIDValidations: []string{
+			"MaxLength=10",
+			`XValidation:rule="self.matches('^[1-9][0-9]{0,9}$') && int(self) <= 2147483647"`,
+		},
+	},
+	{
+		Name:         "SwiftContainer",
+		UsesNameAsID: true,
+		SpecExtraValidations: []specExtraValidation{
+			{
+				Rule: "!has(self.__import__) || !has(self.__import__.id) || " +
+					"(size(self.__import__.id) > 0 && !self.__import__.id.contains('/'))",
+				Message: "spec.import.id must be a non-empty Swift container name without '/'",
 			},
 		},
 	},
@@ -298,7 +348,7 @@ func main() {
 
 		controllerDirPath := filepath.Join("internal", "controllers", resource.NameLower)
 		if _, err := os.Stat(controllerDirPath); os.IsNotExist(err) {
-			err = os.Mkdir(controllerDirPath, 0755)
+			err = os.Mkdir(controllerDirPath, 0o755)
 			if err != nil {
 				panic(err)
 			}

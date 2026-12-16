@@ -25,8 +25,10 @@ rules:
   - flavors
   - floatingips
   - groups
+  - hostaggregates
   - images
   - keypairs
+  - leases
   - limits
   - networks
   - ports
@@ -45,6 +47,7 @@ rules:
   - sharenetworks
   - subnets
   - subnetpools
+  - swiftcontainers
   - trunks
   - users
   - volumes
@@ -64,8 +67,10 @@ rules:
   - flavors/status
   - floatingips/status
   - groups/status
+  - hostaggregates/status
   - images/status
   - keypairs/status
+  - leases/status
   - limits/status
   - networks/status
   - ports/status
@@ -84,6 +89,7 @@ rules:
   - sharenetworks/status
   - subnets/status
   - subnetpools/status
+  - swiftcontainers/status
   - trunks/status
   - users/status
   - volumes/status

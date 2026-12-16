@@ -224,6 +224,12 @@ func (s *providerScope) NewUserClient() (clients.UserClient, error) {
 	return client, err
 }
 
+func (s *providerScope) NewSwiftContainerClient() (clients.SwiftContainerClient, error) {
+	client, err := clients.NewSwiftContainerClient(s.providerClient, s.providerClientOpts)
+	s.checkNewClientError(err)
+	return client, err
+}
+
 func (s *providerScope) NewVolumeClient() (clients.VolumeClient, error) {
 	client, err := clients.NewVolumeClient(s.providerClient, s.providerClientOpts)
 	s.checkNewClientError(err)
@@ -314,6 +320,12 @@ func (s *providerScope) NewRoleAssignmentClient() (clients.RoleAssignmentClient,
 	return client, err
 }
 
+func (s *providerScope) NewHostAggregateClient() (clients.HostAggregateClient, error) {
+	client, err := clients.NewHostAggregateClient(s.providerClient, s.providerClientOpts)
+	s.checkNewClientError(err)
+	return client, err
+}
+
 func (s *providerScope) ExtractToken() (*tokens.Token, error) {
 	client, err := openstack.NewIdentityV3(s.providerClient, gophercloud.EndpointOpts{})
 	if err != nil {
@@ -330,6 +342,12 @@ func (s *providerScope) ExtractToken() (*tokens.Token, error) {
 
 func (s *providerScope) NewLimitClient() (clients.LimitClient, error) {
 	client, err := clients.NewLimitClient(s.providerClient, s.providerClientOpts)
+	s.checkNewClientError(err)
+	return client, err
+}
+
+func (s *providerScope) NewLeaseClient() (clients.LeaseClient, error) {
+	client, err := clients.NewLeaseClient(s.providerClient, s.providerClientOpts)
 	s.checkNewClientError(err)
 	return client, err
 }
